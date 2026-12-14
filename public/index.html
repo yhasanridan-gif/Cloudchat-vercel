@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CloudChat</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/assets/images/favicon-32x32.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html, body { height: 100%; margin: 0; padding: 0; background: #ffffff; color: #111827; font-family: system-ui, -apple-system, sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="w-full h-dvh overflow-hidden bg-white text-gray-900">
+  <div id="app" class="w-full h-dvh flex flex-col"></div>
+
+  <!-- Image Lightbox -->
+  <div id="lightbox" class="fixed inset-0 z-50 bg-black/90 hidden items-center justify-center p-4" onclick="this.classList.add('hidden');this.classList.remove('flex')">
+    <img id="lightbox-img" src="" class="max-w-full max-h-full rounded-lg" />
+  </div>
+
+  <!-- WebRTC Call Overlay -->
+  <div id="call-modal" class="fixed inset-0 z-50 bg-slate-900 text-white hidden flex-col items-center justify-between p-6">
+    <div class="text-center mt-8">
+      <div id="call-peer-name" class="text-2xl font-bold">Calling...</div>
+      <div id="call-status" class="text-sm text-slate-300 mt-1">Connecting...</div>
+    </div>
+    <div class="relative w-full max-w-md flex-1 my-4 flex items-center justify-center">
+      <video id="remote-video" autoplay playsinline class="w-full h-full object-cover rounded-2xl bg-slate-800 hidden"></video>
+      <video id="local-video" autoplay muted playsinline class="w-28 h-40 object-cover rounded-xl bg-slate-700 absolute bottom-3 right-3 border-2 border-white hidden"></video>
+      <div id="audio-avatar" class="w-28 h-28 rounded-full bg-blue-600 flex items-center justify-center text-4xl font-bold">📞</div>
+    </div>
+    <div class="flex items-center gap-4 mb-6">
+      <button id="btn-answer" onclick="answerCall()" class="hidden px-6 py-3 rounded-full bg-green-500 font-semibold">Accept</button>
+      <button id="btn-flip" onclick="flipCamera()" class="hidden px-4 py-3 rounded-full bg-slate-700 font-semibold">🔄 Flip</button>
+      <button id="btn-mute" onclick="toggleMute()" class="px-4 py-3 rounded-full bg-slate-700 font-semibold">🎙️ Mute</button>
+      <button onclick="endCall()" class="px-6 py-3 rounded-full bg-red-600 font-semibold">End</button>
+    </div>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+    const state = {
+      user: null,
+      view: 'home', // home, signin, signup, inbox, thread, profile
+      signupStep: 1,
+      signupData: {},
+      threads: [],
+      activePeer: null,
+      messages: [],
+      replyTo: null,
+      disappearingTtl: 0,
+      pollTimer: null,
+      announcement: '',
+      maintenance: false
+    };
+
+    const EMOJIS = ['😀','😂','😍','🥰','😎','😭','😡','👍','👎','❤️','🔥','🎉','🙏','👏','💯','✨','🎉','🤝','👀','💀'];
+
+    async function api(path, body = null) {
+      const opts = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method: 'GET' };
+      const res = await fetch(path, opts);
+      return res.json();
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    function linkify(text) {
+      let t = esc(text);
+      t = t.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" class="underline text-blue-600 break-all">$1</a>');
+      t = t.replace(/@([a-zA-Z0-9_]+)/g, '<span class="font-semibold text-blue-600">@$1</span>');
+      return t;
+    }
+
+    function toggleEye(id, btn) {
+      const inp = document.getElementById(id);
+      if (!inp) return;
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+      btn.textContent = inp.type === 'password' ? '👁️' : '🙈';
+    }
+
+    async function init() {
+      const r = await api('/api/auth?action=me');
+      state.maintenance = r.maintenance;
+      state.announcement = r.announcement;
+      if (r.maintenance) {
+        document.getElementById('app').innerHTML = `<div class="m-auto text-center p-6"><h1 class="text-2xl font-bold mb-2">🚧 Maintenance Mode</h1><p class="text-gray-600">CloudChat is currently undergoing scheduled maintenance. Please check back soon.</p></div>`;
+        return;
+      }
+      if (r.ok && r.user) {
+        state.user = r.user;
+        state.view = 'inbox';
+        render();
+        loadInbox();
+        startPolling();
+      } else {
+        state.view = 'home';
+        render();
+      }
+    }
+
+    function startPolling() {
+      if (state.pollTimer) clearInterval(state.pollTimer);
+      state.pollTimer = setInterval(() => {
+        if (state.view === 'inbox') loadInbox();
+        else if (state.view === 'thread' && state.activePeer) loadThread();
+      }, 3000);
+    }
+
+    function render() {
+      const app = document.getElementById('app');
+      if (state.view === 'home') {
+        app.innerHTML = `
+          <div class="w-full h-full flex flex-col items-center justify-center p-6 bg-white">
+            <img src="/assets/images/brand-logo.svg" class="h-12 mb-4" alt="CloudChat" />
+            <p class="text-gray-600 text-center mb-8">Keep in touch with friends and family in real-time</p>
+            <div class="w-full max-w-sm space-y-3">
+              <button onclick="state.view='signup';state.signupStep=1;render()" class="w-full py-3 rounded-full bg-blue-600 text-white font-semibold">Sign up</button>
+              <button onclick="state.view='signin';render()" class="w-full py-3 rounded-full bg-blue-50 text-blue-600 font-semibold">Sign in</button>
+            </div>
+          </div>`;
+      } else if (state.view === 'signin') {
+        app.innerHTML = `
+          <div class="w-full h-full flex flex-col items-center justify-center p-6 bg-white">
+            <div class="w-full max-w-sm">
+              <button onclick="state.view='home';render()" class="text-sm text-blue-600 mb-4">← Back</button>
+              <h1 class="text-2xl font-bold mb-6">Sign in</h1>
+              <input id="si-user" placeholder="Username" class="w-full border rounded-xl px-4 py-3 mb-3 outline-none focus:border-blue-500" />
+              <div class="relative mb-4">
+                <input id="si-pass" type="password" placeholder="Password" class="w-full border rounded-xl px-4 py-3 pr-12 outline-none focus:border-blue-500" />
+                <button type="button" onclick="toggleEye('si-pass', this)" class="absolute right-3 top-3 text-lg">👁️</button>
+              </div>
+              <div id="si-err" class="text-red-600 text-sm mb-3 hidden"></div>
+              <button onclick="doSignin()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold">Sign in</button>
+            </div>
+          </div>`;
+      } else if (state.view === 'signup') {
+        if (state.signupStep === 1) {
+          app.innerHTML = `
+            <div class="w-full h-full flex flex-col items-center justify-center p-6 bg-white">
+              <div class="w-full max-w-sm">
+                <button onclick="state.view='home';render()" class="text-sm text-blue-600 mb-4">← Back</button>
+                <h1 class="text-2xl font-bold mb-1">Create Account (Step 1/2)</h1>
+                <p class="text-sm text-gray-500 mb-5">Choose your username and display name</p>
+                <input id="su-user" value="${esc(state.signupData.username||'')}" placeholder="Username (letters, numbers, _)" class="w-full border rounded-xl px-4 py-3 mb-3 outline-none" />
+                <input id="su-name" value="${esc(state.signupData.display_name||'')}" placeholder="Display Name" class="w-full border rounded-xl px-4 py-3 mb-3 outline-none" />
+                <div class="relative mb-4">
+                  <input id="su-pass" type="password" value="${esc(state.signupData.password||'')}" placeholder="Password (min 4 chars)" class="w-full border rounded-xl px-4 py-3 pr-12 outline-none" />
+                  <button type="button" onclick="toggleEye('su-pass', this)" class="absolute right-3 top-3 text-lg">👁️</button>
+                </div>
+                <div id="su-err" class="text-red-600 text-sm mb-3 hidden"></div>
+                <button onclick="nextSignupStep()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold">Next →</button>
+              </div>
+            </div>`;
+        } else {
+          app.innerHTML = `
+            <div class="w-full h-full flex flex-col items-center justify-center p-6 bg-white">
+              <div class="w-full max-w-sm">
+                <button onclick="state.signupStep=1;render()" class="text-sm text-blue-600 mb-4">← Back</button>
+                <h1 class="text-2xl font-bold mb-1">Profile Setup (Step 2/2)</h1>
+                <p class="text-sm text-gray-500 mb-5">Upload a profile photo and add a short bio</p>
+                <label class="block text-sm font-medium mb-1">Profile Photo (Optional)</label>
+                <input id="su-avatar" type="file" accept="image/*" class="w-full border rounded-xl p-2 mb-3 text-sm" />
+                <textarea id="su-bio" placeholder="Write your bio..." class="w-full border rounded-xl px-4 py-3 mb-4 outline-none" rows="3"></textarea>
+                <div id="su-err" class="text-red-600 text-sm mb-3 hidden"></div>
+                <button onclick="doSignup()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold">Finish & Create Account</button>
+              </div>
+            </div>`;
+        }
+      } else if (state.view === 'inbox') {
+        app.innerHTML = `
+          <div class="w-full h-full flex flex-col bg-white">
+            ${state.announcement ? `<div class="bg-blue-600 text-white text-xs px-4 py-2 text-center font-medium">📢 ${esc(state.announcement)}</div>` : ''}
+            ${state.user.admin_warning ? `<div class="bg-amber-500 text-white text-xs px-4 py-2 text-center font-medium">⚠️ Admin Warning: ${esc(state.user.admin_warning)}</div>` : ''}
+            <header class="flex items-center justify-between px-4 py-3 border-b">
+              <div class="flex items-center gap-2">
+                <img src="/assets/images/brand-logo.svg" class="h-7" alt="CloudChat" />
+              </div>
+              <div class="flex items-center gap-3">
+                <button onclick="promptCreateGroup()" class="text-sm px-3 py-1.5 rounded-full bg-gray-100 font-medium">+ Group</button>
+                <button onclick="promptJoinGroup()" class="text-sm px-3 py-1.5 rounded-full bg-gray-100 font-medium">Join</button>
+                <button onclick="state.view='profile';render()" class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center overflow-hidden">
+                  ${state.user.avatar ? `<img src="${esc(state.user.avatar)}" class="w-full h-full object-cover" />` : esc(state.user.display_name[0].toUpperCase())}
+                </button>
+              </div>
+            </header>
+            <div class="p-3 border-b">
+              <input id="inbox-search" oninput="renderThreads()" placeholder="Search users or groups..." class="w-full bg-gray-100 rounded-full px-4 py-2 text-sm outline-none" />
+            </div>
+            <div id="threads-list" class="flex-1 overflow-y-auto divide-y"></div>
+          </div>`;
+        renderThreads();
+      } else if (state.view === 'thread') {
+        const p = state.activePeer;
+        app.innerHTML = `
+          <div class="w-full h-full flex flex-col bg-white">
+            <header class="flex items-center justify-between px-3 py-2.5 border-b bg-white">
+              <div class="flex items-center gap-2.5">
+                <button onclick="state.view='inbox';state.activePeer=null;render();loadInbox()" class="text-xl px-1">←</button>
+                <div class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center overflow-hidden">
+                  ${p.avatar ? `<img src="${esc(p.avatar)}" class="w-full h-full object-cover" />` : esc((p.name||'U')[0].toUpperCase())}
+                </div>
+                <div>
+                  <div class="font-semibold text-sm leading-tight">${esc(p.name)}</div>
+                  <div id="peer-status" class="text-xs text-gray-500">${p.is_group ? 'Group' : (p.online ? 'Online' : 'Offline')}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                ${!p.is_group ? `<button onclick="startCall('audio')" class="p-2 rounded-full hover:bg-gray-100">📞</button><button onclick="startCall('video')" class="p-2 rounded-full hover:bg-gray-100">📹</button>` : ''}
+                <button onclick="toggleDisappearing()" title="Disappearing Messages" class="p-2 rounded-full hover:bg-gray-100 text-sm">⏱️</button>
+                <button onclick="reportPeer()" title="Report" class="p-2 rounded-full hover:bg-gray-100 text-sm">🚩</button>
+              </div>
+            </header>
+            <div id="msgs-box" class="flex-1 overflow-y-auto p-3 space-y-2 bg-gray-50" style="${state.user.wallpaper ? `background-image:url('${esc(state.user.wallpaper)}');background-size:cover;` : ''}"></div>
+            <div id="reply-bar" class="hidden px-4 py-2 bg-blue-50 border-t text-xs flex justify-between items-center">
+              <span id="reply-text" class="truncate"></span>
+              <button onclick="state.replyTo=null;document.getElementById('reply-bar').classList.add('hidden')" class="font-bold text-red-500 ml-2">✕</button>
+            </div>
+            <div id="emoji-bar" class="hidden p-2 border-t bg-white flex flex-wrap gap-2">
+              ${EMOJIS.map(e => `<button onclick="insertEmoji('${e}')" class="text-xl">${e}</button>`).join('')}
+            </div>
+            <footer class="p-2.5 border-t bg-white flex items-center gap-2">
+              <button onclick="document.getElementById('emoji-bar').classList.toggle('hidden')" class="text-xl p-1">😊</button>
+              <label class="text-xl p-1 cursor-pointer">📎<input type="file" class="hidden" onchange="sendFile(this)" /></label>
+              <button id="mic-btn" onclick="toggleVoiceRecord()" class="text-xl p-1">🎤</button>
+              <input id="msg-input" oninput="sendTyping('typing')" onkeydown="if(event.key==='Enter')sendText()" placeholder="Message..." class="flex-1 bg-gray-100 rounded-full px-4 py-2 text-sm outline-none" />
+              <button onclick="sendText()" class="px-4 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold">Send</button>
+            </footer>
+          </div>`;
+        renderMessages();
+      } else if (state.view === 'profile') {
+        app.innerHTML = `
+          <div class="w-full h-full flex flex-col bg-white overflow-y-auto">
+            <header class="flex items-center justify-between px-4 py-3 border-b">
+              <button onclick="state.view='inbox';render()" class="text-blue-600 font-medium">← Back</button>
+              <h1 class="font-bold">Profile & Settings</h1>
+              <button onclick="doSignout()" class="text-red-600 text-sm font-semibold">Logout</button>
+            </header>
+            <div class="p-5 max-w-md mx-auto w-full space-y-4">
+              <div>
+                <label class="text-xs text-gray-500">Display Name</label>
+                <input id="pr-name" value="${esc(state.user.display_name)}" class="w-full border rounded-xl px-3 py-2 mt-1" />
+              </div>
+              <div>
+                <label class="text-xs text-gray-500">Bio</label>
+                <textarea id="pr-bio" class="w-full border rounded-xl px-3 py-2 mt-1">${esc(state.user.bio||'')}</textarea>
+              </div>
+              <div>
+                <label class="text-xs text-gray-500">New Password (leave blank to keep)</label>
+                <div class="relative mt-1">
+                  <input id="pr-pass" type="password" class="w-full border rounded-xl px-3 py-2 pr-10" />
+                  <button type="button" onclick="toggleEye('pr-pass', this)" class="absolute right-3 top-2">👁️</button>
+                </div>
+              </div>
+              <div>
+                <label class="text-xs text-gray-500">Last Seen Privacy</label>
+                <select id="pr-ls" class="w-full border rounded-xl px-3 py-2 mt-1">
+                  <option value="everyone" ${state.user.privacy_last_seen==='everyone'?'selected':''}>Everyone</option>
+                  <option value="nobody" ${state.user.privacy_last_seen==='nobody'?'selected':''}>Nobody</option>
+                </select>
+              </div>
+              <button onclick="saveProfile()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold">Save Changes</button>
+              <button onclick="deleteMyAccount()" class="w-full py-3 rounded-xl bg-red-50 text-red-600 font-semibold">Delete Account</button>
+            </div>
+          </div>`;
+      }
+    }
+
+    async function doSignin() {
+      const username = document.getElementById('si-user').value;
+      const password = document.getElementById('si-pass').value;
+      const r = await api('/api/auth?action=signin', { username, password });
+      if (!r.ok) {
+        const el = document.getElementById('si-err');
+        el.textContent = r.error; el.classList.remove('hidden');
+        return;
+      }
+      state.user = r.user; state.view = 'inbox'; render(); loadInbox(); startPolling();
+    }
+
+    function nextSignupStep() {
+      const u = document.getElementById('su-user').value.trim();
+      const n = document.getElementById('su-name').value.trim();
+      const p = document.getElementById('su-pass').value.trim();
+      if (u.length < 3 || !n || p.length < 4) {
+        const el = document.getElementById('su-err');
+        el.textContent = 'Username (min 3), Display Name, and Password (min 4) required.';
+        el.classList.remove('hidden'); return;
+      }
+      state.signupData = { username: u, display_name: n, password: p };
+      state.signupStep = 2; render();
+    }
+
+    async function doSignup() {
+      const bio = document.getElementById('su-bio').value;
+      const fileInp = document.getElementById('su-avatar');
+      let avatar_base64 = '', avatar_mime = '';
+      if (fileInp.files[0]) {
+        avatar_mime = fileInp.files[0].type;
+        avatar_base64 = await toBase64(fileInp.files[0]);
+      }
+      const r = await api('/api/auth?action=signup', { ...state.signupData, bio, avatar_base64, avatar_mime });
+      if (!r.ok) {
+        const el = document.getElementById('su-err');
+        el.textContent = r.error; el.classList.remove('hidden'); return;
+      }
+      state.user = r.user; state.view = 'inbox'; render(); loadInbox(); startPolling();
+    }
+
+    async function doSignout() {
+      await api('/api/auth?action=signout', {});
+      state.user = null; state.view = 'home'; clearInterval(state.pollTimer); render();
+    }
+
+    async function loadInbox() {
+      const r = await api('/api/chat?action=inbox');
+      if (!r.ok) return;
+      state.threads = r.threads || [];
+      const totalUnread = state.threads.reduce((s, t) => s + (t.unread || 0), 0);
+      document.title = totalUnread > 0 ? `(${totalUnread}) CloudChat` : 'CloudChat';
+      if (state.view === 'inbox') renderThreads();
+      handleIncomingSignals(r.signals || []);
+    }
+
+    function renderThreads() {
+      const box = document.getElementById('threads-list');
+      if (!box) return;
+      const q = (document.getElementById('inbox-search')?.value || '').toLowerCase();
+      const list = state.threads.filter(t => t.name.toLowerCase().includes(q));
+      box.innerHTML = list.map(t => `
+        <div onclick='openThread(${JSON.stringify(t).replace(/'/g,"&#39;")})' class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 cursor-pointer">
+          <div class="relative w-12 h-12 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center overflow-hidden shrink-0">
+            ${t.avatar ? `<img src="${esc(t.avatar)}" class="w-full h-full object-cover" />` : esc(t.name[0].toUpperCase())}
+            ${t.online ? `<span class="w-3 h-3 bg-green-500 border-2 border-white rounded-full absolute bottom-0 right-0"></span>` : ''}
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex justify-between items-center">
+              <span class="font-semibold truncate">${esc(t.name)}</span>
+              ${t.unread > 0 ? `<span class="bg-blue-600 text-white text-xs px-2 py-0.5 rounded-full">${t.unread}</span>` : ''}
+            </div>
+            <div class="text-sm text-gray-500 truncate">${esc(t.last_msg)}</div>
+          </div>
+        </div>`).join('') || '<div class="p-8 text-center text-gray-400">No conversations yet</div>';
+    }
+
+    function openThread(peer) {
+      state.activePeer = peer;
+      state.view = 'thread';
+      render();
+      loadThread();
+    }
+
+    async function loadThread() {
+      if (!state.activePeer) return;
+      const r = await api(`/api/chat?action=thread&peer_id=${encodeURIComponent(state.activePeer.id)}&is_group=${state.activePeer.is_group?1:0}`);
+      if (!r.ok) return;
+      state.messages = r.messages || [];
+      const stEl = document.getElementById('peer-status');
+      if (stEl) {
+        if (r.typing === 'recording') stEl.textContent = 'recording voice...';
+        else if (r.typing === 'typing') stEl.textContent = 'typing...';
+        else stEl.textContent = state.activePeer.is_group ? 'Group' : (r.peer?.online ? 'Online' : 'Offline');
+      }
+      renderMessages();
+      handleIncomingSignals(r.call_signals || []);
+    }
+
+    function renderMessages() {
+      const box = document.getElementById('msgs-box');
+      if (!box) return;
+      box.innerHTML = state.messages.map(m => {
+        const mine = m.sender_id === state.user.id;
+        let bodyHtml = '';
+        if (m.type === 'image') bodyHtml = `<img src="${esc(m.media_url)}" onclick="openLightbox('${esc(m.media_url)}')" class="max-w-[220px] rounded-lg cursor-pointer" />`;
+        else if (m.type === 'audio') bodyHtml = `<audio controls src="${esc(m.media_url)}" class="max-w-[220px]"></audio>`;
+        else if (m.type === 'video') bodyHtml = `<video controls src="${esc(m.media_url)}" class="max-w-[220px] rounded-lg"></video>`;
+        else if (m.type === 'file') bodyHtml = `<a href="${esc(m.media_url)}" target="_blank" class="underline text-sm">📄 Download File</a>`;
+        else if (m.type === 'call_log') bodyHtml = `<div class="text-xs font-medium">📞 ${esc(m.content)}</div>`;
+        else bodyHtml = `<div class="text-sm whitespace-pre-wrap">${linkify(m.content)}</div>`;
+
+        return `
+          <div class="flex ${mine ? 'justify-end' : 'justify-start'}">
+            <div class="max-w-[78%] px-3.5 py-2 rounded-2xl ${mine ? 'bg-blue-600 text-white' : 'bg-white border text-gray-900'} shadow-sm">
+              ${bodyHtml}
+              <div class="text-[10px] opacity-70 mt-1 text-right">${new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</div>
+            </div>
+          </div>`;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendText() {
+      const inp = document.getElementById('msg-input');
+      const content = inp.value.trim();
+      if (!content || !state.activePeer) return;
+      inp.value = '';
+      await api('/api/chat?action=send', {
+        peer_id: state.activePeer.id,
+        is_group: state.activePeer.is_group,
+        type: 'text',
+        content,
+        reply_to: state.replyTo || '',
+        disappearing_ttl: state.disappearingTtl
+      });
+      state.replyTo = null;
+      document.getElementById('reply-bar').classList.add('hidden');
+      loadThread();
+    }
+
+    async function sendFile(inp) {
+      const file = inp.files[0];
+      if (!file || !state.activePeer) return;
+      const b64 = await toBase64(file);
+      const ext = file.name.split('.').pop() || 'bin';
+      let type = 'file';
+      if (file.type.startsWith('image/')) type = 'image';
+      else if (file.type.startsWith('audio/')) type = 'audio';
+      else if (file.type.startsWith('video/')) type = 'video';
+      await api('/api/chat?action=send', {
+        peer_id: state.activePeer.id,
+        is_group: state.activePeer.is_group,
+        type,
+        media_base64: b64,
+        media_mime: file.type,
+        media_ext: ext,
+        disappearing_ttl: state.disappearingTtl
+      });
+      inp.value = '';
+      loadThread();
+    }
+
+    let mediaRec = null, voiceChunks = [];
+    async function toggleVoiceRecord() {
+      const btn = document.getElementById('mic-btn');
+      if (mediaRec && mediaRec.state === 'recording') {
+        mediaRec.stop();
+        btn.textContent = '🎤';
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRec = new MediaRecorder(stream);
+        voiceChunks = [];
+        mediaRec.ondataavailable = e => voiceChunks.push(e.data);
+        mediaRec.onstop = async () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(voiceChunks, { type: 'audio/webm' });
+          const b64 = await toBase64(blob);
+          await api('/api/chat?action=send', {
+            peer_id: state.activePeer.id,
+            is_group: state.activePeer.is_group,
+            type: 'audio',
+            media_base64: b64,
+            media_mime: 'audio/webm',
+            media_ext: 'webm'
+          });
+          loadThread();
+        };
+        mediaRec.start();
+        btn.textContent = '⏹️';
+        sendTyping('recording');
+      } catch { alert('Microphone permission denied'); }
+    }
+
+    let typingTimeout = null;
+    function sendTyping(status_type) {
+      if (!state.activePeer || state.activePeer.is_group) return;
+      clearTimeout(typingTimeout);
+      api('/api/chat?action=typing', { to_id: state.activePeer.id, status_type });
+      typingTimeout = setTimeout(() => api('/api/chat?action=typing', { to_id: state.activePeer.id, status_type: '' }), 3000);
+    }
+
+    function insertEmoji(e) {
+      const inp = document.getElementById('msg-input');
+      if (inp) { inp.value += e; inp.focus(); }
+    }
+
+    function toggleDisappearing() {
+      state.disappearingTtl = state.disappearingTtl === 0 ? 86400 : 0;
+      alert(state.disappearingTtl ? 'Disappearing messages ON (24h)' : 'Disappearing messages OFF');
+    }
+
+    async function reportPeer() {
+      const reason = prompt('Reason for reporting:');
+      if (!reason) return;
+      await api('/api/chat?action=report', { target_id: state.activePeer.id, reason });
+      alert('Reported to Admin.');
+    }
+
+    async function promptCreateGroup() {
+      const name = prompt('Group Name:');
+      if (!name) return;
+      await api('/api/chat?action=create_group', { name, members: [] });
+      loadInbox();
+    }
+
+    async function promptJoinGroup() {
+      const invite_code = prompt('Enter Group Invite Code:');
+      if (!invite_code) return;
+      const r = await api('/api/chat?action=join_group', { invite_code });
+      if (!r.ok) alert(r.error);
+      else loadInbox();
+    }
+
+    async function saveProfile() {
+      await api('/api/auth?action=update_profile', {
+        display_name: document.getElementById('pr-name').value,
+        bio: document.getElementById('pr-bio').value,
+        password: document.getElementById('pr-pass').value,
+        privacy_last_seen: document.getElementById('pr-ls').value
+      });
+      alert('Saved!');
+      init();
+    }
+
+    async function deleteMyAccount() {
+      if (!confirm('Delete your account permanently?')) return;
+      await api('/api/auth?action=delete_account', {});
+      init();
+    }
+
+    function openLightbox(url) {
+      document.getElementById('lightbox-img').src = url;
+      const lb = document.getElementById('lightbox');
+      lb.classList.remove('hidden'); lb.classList.add('flex');
+    }
+
+    function toBase64(file) {
+      return new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result);
+        r.onerror = rej;
+        r.readAsDataURL(file);
+      });
+    }
+
+    // --- WebRTC Calling ---
+    let pc = null, localStream = null, callPeerId = null, callType = 'audio', callStart = 0, facingMode = 'user', seenSigs = new Set();
+    const ICE_SERVERS = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'turn:a.relay.metered.ca:80', username: 'e8dd65b92f6dde5436e91c52', credential: 'uWdWNmkhvyqTWx1B' }
+    ];
+
+    async function startCall(type) {
+      callType = type; callPeerId = state.activePeer.id;
+      showCallUI(state.activePeer.name, 'Calling...');
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'video' ? { facingMode } : false });
+      setupPC();
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await api('/api/chat?action=signal', { to_id: callPeerId, type: 'call_offer', payload: { offer, callType } });
+    }
+
+    function setupPC() {
+      pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+      if (callType === 'video') {
+        const lv = document.getElementById('local-video');
+        lv.srcObject = localStream; lv.classList.remove('hidden');
+        document.getElementById('btn-flip').classList.remove('hidden');
+      }
+      pc.ontrack = e => {
+        const rv = document.getElementById('remote-video');
+        rv.srcObject = e.streams[0];
+        if (callType === 'video') { rv.classList.remove('hidden'); document.getElementById('audio-avatar').classList.add('hidden'); }
+        document.getElementById('call-status').textContent = 'Connected';
+        if (!callStart) callStart = Date.now();
+      };
+      pc.onicecandidate = e => {
+        if (e.candidate) api('/api/chat?action=signal', { to_id: callPeerId, type: 'call_ice', payload: { candidate: e.candidate } });
+      };
+    }
+
+    let pendingOffer = null;
+    function handleIncomingSignals(sigs) {
+      sigs.forEach(async s => {
+        if (seenSigs.has(s.id)) return;
+        seenSigs.add(s.id);
+        if (s.type === 'call_offer') {
+          callPeerId = s.from_id; callType = s.payload.callType; pendingOffer = s.payload.offer;
+          showCallUI('Incoming Call', callType === 'video' ? 'Video Call...' : 'Audio Call...');
+          document.getElementById('btn-answer').classList.remove('hidden');
+        } else if (s.type === 'call_answer' && pc) {
+          await pc.setRemoteDescription(new RTCSessionDescription(s.payload.answer));
+        } else if (s.type === 'call_ice' && pc) {
+          await pc.addIceCandidate(new RTCIceCandidate(s.payload.candidate)).catch(() => {});
+        } else if (s.type === 'call_hangup') {
+          cleanupCall();
+        }
+      });
+    }
+
+    async function answerCall() {
+      document.getElementById('btn-answer').classList.add('hidden');
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: callType === 'video' ? { facingMode } : false });
+      setupPC();
+      await pc.setRemoteDescription(new RTCSessionDescription(pendingOffer));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await api('/api/chat?action=signal', { to_id: callPeerId, type: 'call_answer', payload: { answer } });
+      callStart = Date.now();
+    }
+
+    async function flipCamera() {
+      if (!localStream || callType !== 'video') return;
+      facingMode = facingMode === 'user' ? 'environment' : 'user';
+      localStream.getVideoTracks().forEach(t => t.stop());
+      const newStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode } });
+      const newTrack = newStream.getVideoTracks()[0];
+      const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+      if (sender) sender.replaceTrack(newTrack);
+      localStream.removeTrack(localStream.getVideoTracks()[0]);
+      localStream.addTrack(newTrack);
+      document.getElementById('local-video').srcObject = localStream;
+    }
+
+    function toggleMute() {
+      if (!localStream) return;
+      const t = localStream.getAudioTracks()[0];
+      if (t) { t.enabled = !t.enabled; document.getElementById('btn-mute').textContent = t.enabled ? '🎙️ Mute' : '🔇 Unmute'; }
+    }
+
+    async function endCall() {
+      if (callPeerId) {
+        await api('/api/chat?action=signal', { to_id: callPeerId, type: 'call_hangup', payload: {} });
+        const dur = callStart ? Math.floor((Date.now() - callStart) / 1000) : 0;
+        await api('/api/chat?action=log_call', { callee_id: callPeerId, call_type: callType, duration_sec: dur });
+      }
+      cleanupCall();
+    }
+
+    function showCallUI(name, status) {
+      document.getElementById('call-peer-name').textContent = name;
+      document.getElementById('call-status').textContent = status;
+      const m = document.getElementById('call-modal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    function cleanupCall() {
+      if (localStream) localStream.getTracks().forEach(t => t.stop());
+      if (pc) pc.close();
+      pc = null; localStream = null; callStart = 0;
+      const m = document.getElementById('call-modal');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
+    init();
+  </script>
+</body>
+</html>

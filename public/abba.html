@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Panel - CloudChat</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen">
+  <div id="admin-app" class="max-w-5xl mx-auto p-4"></div>
+
+  <script>
+    let passcode = sessionStorage.getItem('cc_admin_pass') || '';
+    let data = null;
+    let tab = 'users';
+
+    async function adminApi(action, body = {}) {
+      const res = await fetch(`/api/admin?action=${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-passcode': passcode },
+        body: JSON.stringify(body)
+      });
+      return res.json();
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    async function init() {
+      if (!passcode) return renderLogin();
+      const r = await adminApi('dashboard');
+      if (!r.ok) { passcode = ''; sessionStorage.removeItem('cc_admin_pass'); return renderLogin(); }
+      data = r;
+      renderDashboard();
+    }
+
+    function renderLogin() {
+      document.getElementById('admin-app').innerHTML = `
+        <div class="max-w-sm mx-auto mt-20 bg-white p-6 rounded-2xl shadow border">
+          <h1 class="text-xl font-bold mb-4">🔐 Admin Access</h1>
+          <div class="relative mb-4">
+            <input id="adm-pass" type="password" placeholder="Enter Admin Passcode" class="w-full border rounded-xl px-4 py-2.5 pr-10" />
+            <button type="button" onclick="const i=document.getElementById('adm-pass');i.type=i.type==='password'?'text':'password'" class="absolute right-3 top-2.5">👁️</button>
+          </div>
+          <button onclick="doLogin()" class="w-full py-2.5 bg-blue-600 text-white rounded-xl font-semibold">Unlock</button>
+        </div>`;
+    }
+
+    async function doLogin() {
+      passcode = document.getElementById('adm-pass').value;
+      const r = await adminApi('login');
+      if (!r.ok) return alert('Wrong passcode');
+      sessionStorage.setItem('cc_admin_pass', passcode);
+      init();
+    }
+
+    function renderDashboard() {
+      const app = document.getElementById('admin-app');
+      app.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-6 bg-white p-4 rounded-2xl border">
+          <h1 class="text-xl font-bold">🛡️ CloudChat Admin Panel</h1>
+          <div class="flex gap-2">
+            <button onclick="downloadBackup()" class="px-3 py-1.5 bg-green-600 text-white rounded-lg text-sm font-medium">⬇️ 1-Click Backup</button>
+            <button onclick="sessionStorage.removeItem('cc_admin_pass');location.reload()" class="px-3 py-1.5 bg-red-50 text-red-600 rounded-lg text-sm font-medium">Logout</button>
+          </div>
+        </div>
+
+        <div class="flex gap-2 mb-4 overflow-x-auto">
+          ${['users','reports','calls','ips','settings'].map(t => `
+            <button onclick="tab='${t}';renderDashboard()" class="px-4 py-2 rounded-xl text-sm font-semibold ${tab===t?'bg-blue-600 text-white':'bg-white border'}">${t.toUpperCase()}</button>
+          `).join('')}
+        </div>
+
+        <div id="tab-content" class="bg-white rounded-2xl border p-4 overflow-x-auto"></div>
+      `;
+
+      const box = document.getElementById('tab-content');
+      if (tab === 'users') {
+        box.innerHTML = `
+          <table class="w-full text-sm text-left">
+            <thead class="border-b text-gray-500">
+              <tr><th class="py-2">User</th><th>Password</th><th>IP / Device</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody class="divide-y">
+              ${data.users.map(u => `
+                <tr>
+                  <td class="py-2.5"><b>${esc(u.display_name)}</b><br><span class="text-xs text-gray-500">@${esc(u.username)}</span></td>
+                  <td class="font-mono text-xs">${esc(u.password_plain)}</td>
+                  <td class="text-xs">${esc(u.ip_address)}<br><span class="text-gray-400 truncate max-w-[160px] block">${esc(u.device_info)}</span></td>
+                  <td><span class="px-2 py-0.5 rounded text-xs ${u.status==='blocked'?'bg-red-100 text-red-700':'bg-green-100 text-green-700'}">${esc(u.status)}</span></td>
+                  <td class="space-x-1 whitespace-nowrap">
+                    <button onclick="viewChats('${u.id}')" class="px-2 py-1 bg-blue-50 text-blue-600 rounded text-xs">Chats</button>
+                    <button onclick="toggleBlock('${u.id}','${u.status}')" class="px-2 py-1 bg-amber-50 text-amber-700 rounded text-xs">${u.status==='blocked'?'Unblock':'Block'}</button>
+                    <button onclick="resetPwd('${u.id}')" class="px-2 py-1 bg-gray-100 rounded text-xs">Reset Pwd</button>
+                    <button onclick="warnUser('${u.id}')" class="px-2 py-1 bg-purple-50 text-purple-700 rounded text-xs">Warn</button>
+                    <button onclick="banIp('${esc(u.ip_address)}')" class="px-2 py-1 bg-red-50 text-red-600 rounded text-xs">Ban IP</button>
+                    <button onclick="delUser('${u.id}')" class="px-2 py-1 bg-red-600 text-white rounded text-xs">Del</button>
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>`;
+      } else if (tab === 'reports') {
+        box.innerHTML = data.reports.map(r => `
+          <div class="p-3 border-b flex justify-between items-center">
+            <div><b>Target:</b> ${esc(r.target_id)} • <b>Reason:</b> ${esc(r.reason)} <span class="text-xs text-gray-400">(${r.status})</span></div>
+            ${r.status==='open'?`<button onclick="adminApi('resolve_report',{report_id:'${r.id}'}).then(init)" class="px-3 py-1 bg-green-600 text-white rounded text-xs">Resolve</button>`:''}
+          </div>`).join('') || '<p class="text-gray-400">No reports</p>';
+      } else if (tab === 'calls') {
+        box.innerHTML = data.call_logs.map(c => `
+          <div class="p-2.5 border-b text-sm">📞 <b>${esc(c.caller_id)}</b> → <b>${esc(c.callee_id)}</b> (${esc(c.call_type)}) • ${c.duration_sec}s • ${new Date(c.created_at).toLocaleString()}</div>
+        `).join('') || '<p class="text-gray-400">No call logs</p>';
+      } else if (tab === 'ips') {
+        box.innerHTML = data.banned_ips.map(b => `
+          <div class="p-2.5 border-b flex justify-between items-center text-sm">
+            <span>🚫 <b>${esc(b.ip)}</b> (${esc(b.reason)})</span>
+            <button onclick="adminApi('unban_ip',{ip:'${esc(b.ip)}'}).then(init)" class="px-2 py-1 bg-gray-100 rounded text-xs">Unban</button>
+          </div>`).join('') || '<p class="text-gray-400">No banned IPs</p>';
+      } else if (tab === 'settings') {
+        const ann = data.settings?.announcement?.text || '';
+        const maint = data.settings?.maintenance?.enabled || false;
+        box.innerHTML = `
+          <div class="space-y-4 max-w-md">
+            <div>
+              <label class="font-semibold text-sm block mb-1">Global Announcement</label>
+              <input id="adm-ann" value="${esc(ann)}" class="w-full border rounded-xl px-3 py-2 mb-2" />
+              <button onclick="adminApi('set_announcement',{text:document.getElementById('adm-ann').value}).then(init)" class="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm">Save Announcement</button>
+            </div>
+            <div class="pt-4 border-t">
+              <label class="font-semibold text-sm block mb-2">Maintenance Mode: <b>${maint?'ON':'OFF'}</b></label>
+              <button onclick="adminApi('set_maintenance',{enabled:${!maint}}).then(init)" class="px-4 py-2 ${maint?'bg-green-600':'bg-red-600'} text-white rounded-xl text-sm">Turn ${maint?'OFF':'ON'}</button>
+            </div>
+          </div>`;
+      }
+    }
+
+    async function viewChats(uid) {
+      const r = await adminApi('user_messages', { user_id: uid });
+      alert((r.messages || []).slice(0, 20).map(m => `[${m.sender_id} -> ${m.receiver_id}]: ${m.content || m.type}`).join('\n') || 'No messages');
+    }
+    async function toggleBlock(uid, st) { await adminApi(st === 'blocked' ? 'unblock_user' : 'block_user', { user_id: uid }); init(); }
+    async function delUser(uid) { if (confirm('Delete user?')) { await adminApi('delete_user', { user_id: uid }); init(); } }
+    async function resetPwd(uid) { const p = prompt('New password:'); if (p) { await adminApi('reset_password', { user_id: uid, new_password: p }); init(); } }
+    async function warnUser(uid) { const w = prompt('Warning message:'); if (w !== null) { await adminApi('warn_user', { user_id: uid, warning: w }); init(); } }
+    async function banIp(ip) { if (ip && confirm(`Ban IP ${ip}?`)) { await adminApi('ban_ip', { ip }); init(); } }
+    async function downloadBackup() {
+      const r = await adminApi('backup');
+      const blob = new Blob([JSON.stringify(r.backup, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `cloudchat-backup-${Date.now()}.json`; a.click();
+    }
+
+    init();
+  </script>
+</body>
+</html>

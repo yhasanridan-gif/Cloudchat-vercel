@@ -1,0 +1,12 @@
+{
+  "name": "cloudchat-vercel",
+  "version": "1.0.0",
+  "description": "CloudChat - Real-time messaging & WebRTC calling app for Vercel + Supabase",
+  "main": "api/index.js",
+  "scripts": {
+    "dev": "vercel dev"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0"
+  }
+}
