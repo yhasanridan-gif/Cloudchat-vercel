@@ -41,6 +41,7 @@ module.exports = async (req, res) => {
         is_group: false,
         name: u.display_name,
         username: u.username,
+        bio: u.bio || '',
         avatar: u.privacy_avatar === 'nobody' ? '' : u.avatar,
         online: u.privacy_last_seen === 'nobody' ? false : online,
         last_seen: u.privacy_last_seen === 'nobody' ? 0 : u.last_seen,
@@ -63,7 +64,8 @@ module.exports = async (req, res) => {
         last_msg: last ? (last.type === 'text' ? last.content : `[${last.type.toUpperCase()}]`) : 'Group created',
         last_time: last ? last.created_at : g.created_at,
         unread,
-        invite_code: g.invite_code
+        invite_code: g.invite_code,
+        members: g.members || []
       });
     });
 

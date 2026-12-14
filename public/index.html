@@ -21,22 +21,28 @@
     <img id="lightbox-img" src="" class="max-w-full max-h-full rounded-lg" />
   </div>
 
+  <!-- Generic Modal (User Profile / Group Info & QR / Shared Media / Reaction Details / Seen-by / Forward / Create Poll / Terms) -->
+  <div id="modal-overlay" class="fixed inset-0 z-40 bg-black/50 hidden items-center justify-center p-4" onclick="if(event.target===this)closeModal()">
+    <div id="modal-body" class="bg-white w-full max-w-md rounded-2xl p-5 max-h-[85vh] overflow-y-auto shadow-xl"></div>
+  </div>
+
   <!-- WebRTC Call Overlay -->
   <div id="call-modal" class="fixed inset-0 z-50 bg-slate-900 text-white hidden flex-col items-center justify-between p-6">
     <div class="text-center mt-8">
       <div id="call-peer-name" class="text-2xl font-bold">Calling...</div>
       <div id="call-status" class="text-sm text-slate-300 mt-1">Connecting...</div>
+      <div id="call-timer" class="text-xs text-slate-400 mt-1 font-mono"></div>
     </div>
     <div class="relative w-full max-w-md flex-1 my-4 flex items-center justify-center">
       <video id="remote-video" autoplay playsinline class="w-full h-full object-cover rounded-2xl bg-slate-800 hidden"></video>
       <video id="local-video" autoplay muted playsinline class="w-28 h-40 object-cover rounded-xl bg-slate-700 absolute bottom-3 right-3 border-2 border-white hidden"></video>
-      <div id="audio-avatar" class="w-28 h-28 rounded-full bg-blue-600 flex items-center justify-center text-4xl font-bold">📞</div>
+      <div id="audio-avatar" class="w-28 h-28 rounded-full bg-blue-600 flex items-center justify-center text-4xl font-bold shadow-lg">📞</div>
     </div>
     <div class="flex items-center gap-4 mb-6">
-      <button id="btn-answer" onclick="answerCall()" class="hidden px-6 py-3 rounded-full bg-green-500 font-semibold">Accept</button>
+      <button id="btn-answer" onclick="answerCall()" class="hidden px-6 py-3 rounded-full bg-green-500 font-semibold shadow">Accept</button>
       <button id="btn-flip" onclick="flipCamera()" class="hidden px-4 py-3 rounded-full bg-slate-700 font-semibold">🔄 Flip</button>
       <button id="btn-mute" onclick="toggleMute()" class="px-4 py-3 rounded-full bg-slate-700 font-semibold">🎙️ Mute</button>
-      <button onclick="endCall()" class="px-6 py-3 rounded-full bg-red-600 font-semibold">End</button>
+      <button onclick="endCall()" class="px-6 py-3 rounded-full bg-red-600 font-semibold shadow">End</button>
     </div>
   </div>
 
@@ -46,19 +52,51 @@
     const state = {
       user: null,
       view: 'home', // home, signin, signup, inbox, thread, profile
+      inboxTab: 'all', // all, groups, archived
       signupStep: 1,
       signupData: {},
       threads: [],
+      archivedIds: JSON.parse(localStorage.getItem('cc_archived') || '[]'),
       activePeer: null,
       messages: [],
       replyTo: null,
+      selectedIds: new Set(),
+      multiSelect: false,
       disappearingTtl: 0,
       pollTimer: null,
+      lastUnreadCount: 0,
       announcement: '',
       maintenance: false
     };
 
-    const EMOJIS = ['😀','😂','😍','🥰','😎','😭','😡','👍','👎','❤️','🔥','🎉','🙏','👏','💯','✨','🎉','🤝','👀','💀'];
+    const EMOJIS = [
+      '😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃','😉','😌','😍','🥰','😘','😗','😙','😚',
+      '😋','😛','😝','😜','🤪','🤨','🧐','🤓','😎','🤩','🥳','😏','😒','😞','😔','😟','😕','🙁','☹️','😣',
+      '😖','😫','😩','🥺','😢','😭','😤','😠','😡','🤬','🤯','😳','🥵','🥶','😱','😨','😰','😥','😓','🤗',
+      '🤔','🤭','🤫','🤥','😶','😐','😑','😬','🙄','😯','😦','😧','😮','😲','🥱','😴','🤤','😪','😵','🤐',
+      '👍','👎','👌','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','👇','☝️','✋','🤚','🖐️','🖖','👋','🤝','🙏',
+      '❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔','❣️','💕','💞','💓','💗','💖','💘','💝','🔥','✨','🎉','💯'
+    ];
+
+    const WALLPAPERS = [
+      { label: 'Default', val: '' },
+      { label: 'Soft Blue', val: 'linear-gradient(135deg,#e0f2fe,#f0f9ff)' },
+      { label: 'Mint', val: 'linear-gradient(135deg,#dcfce7,#f0fdf4)' },
+      { label: 'Lavender', val: 'linear-gradient(135deg,#f3e8ff,#faf5ff)' },
+      { label: 'Peach', val: 'linear-gradient(135deg,#ffedd5,#fff7ed)' }
+    ];
+
+    function playBeep(freq = 880, dur = 0.12) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = freq;
+        g.gain.setValueAtTime(0.08, ctx.currentTime);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(); o.stop(ctx.currentTime + dur);
+      } catch {}
+    }
 
     async function api(path, body = null) {
       const opts = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method: 'GET' };
@@ -72,9 +110,18 @@
 
     function linkify(text) {
       let t = esc(text);
-      t = t.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" class="underline text-blue-600 break-all">$1</a>');
-      t = t.replace(/@([a-zA-Z0-9_]+)/g, '<span class="font-semibold text-blue-600">@$1</span>');
+      t = t.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" class="underline text-blue-500 break-all">$1</a>');
+      t = t.replace(/@([a-zA-Z0-9_]+)/g, '<span class="font-semibold text-blue-500">@$1</span>');
       return t;
+    }
+
+    function formatLastSeen(ts) {
+      if (!ts) return 'Offline';
+      const diff = Math.floor((Date.now() - ts) / 1000);
+      if (diff < 60) return 'Online';
+      if (diff < 3600) return `Last seen ${Math.floor(diff / 60)}m ago`;
+      if (diff < 86400) return `Last seen ${Math.floor(diff / 3600)}h ago`;
+      return `Last seen ${new Date(ts).toLocaleDateString()}`;
     }
 
     function toggleEye(id, btn) {
@@ -84,7 +131,21 @@
       btn.textContent = inp.type === 'password' ? '👁️' : '🙈';
     }
 
+    function openModal(html) {
+      document.getElementById('modal-body').innerHTML = html;
+      const m = document.getElementById('modal-overlay');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    function closeModal() {
+      const m = document.getElementById('modal-overlay');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
     async function init() {
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
       const r = await api('/api/auth?action=me');
       state.maintenance = r.maintenance;
       state.announcement = r.announcement;
@@ -94,6 +155,13 @@
       }
       if (r.ok && r.user) {
         state.user = r.user;
+        // Handle ?join=CODE invite link
+        const params = new URLSearchParams(location.search);
+        const joinCode = params.get('join');
+        if (joinCode) {
+          await api('/api/chat?action=join_group', { invite_code: joinCode });
+          history.replaceState({}, '', '/');
+        }
         state.view = 'inbox';
         render();
         loadInbox();
@@ -116,12 +184,18 @@
       const app = document.getElementById('app');
       if (state.view === 'home') {
         app.innerHTML = `
-          <div class="w-full h-full flex flex-col items-center justify-center p-6 bg-white">
-            <img src="/assets/images/brand-logo.svg" class="h-12 mb-4" alt="CloudChat" />
-            <p class="text-gray-600 text-center mb-8">Keep in touch with friends and family in real-time</p>
-            <div class="w-full max-w-sm space-y-3">
-              <button onclick="state.view='signup';state.signupStep=1;render()" class="w-full py-3 rounded-full bg-blue-600 text-white font-semibold">Sign up</button>
-              <button onclick="state.view='signin';render()" class="w-full py-3 rounded-full bg-blue-50 text-blue-600 font-semibold">Sign in</button>
+          <div class="w-full h-full flex flex-col items-center justify-between p-6 bg-white overflow-y-auto">
+            <div class="w-full max-w-sm flex flex-col items-center mt-12">
+              <img src="/assets/images/brand-logo.svg" class="h-12 mb-4" alt="CloudChat" />
+              <p class="text-gray-600 text-center mb-8">Keep in touch with friends and family in real-time</p>
+              <div class="w-full space-y-3">
+                <button onclick="state.view='signup';state.signupStep=1;render()" class="w-full py-3.5 rounded-full bg-blue-600 text-white font-semibold shadow-sm">Sign up</button>
+                <button onclick="state.view='signin';render()" class="w-full py-3.5 rounded-full bg-blue-50 text-blue-600 font-semibold">Sign in</button>
+              </div>
+            </div>
+            <div class="w-full max-w-sm flex flex-col items-center mt-6">
+              <img src="/assets/images/home-bg.svg" class="w-full max-h-56 object-contain mb-3" alt="" />
+              <p class="text-xs text-gray-500 text-center">By signing up, you agree to our <button onclick="showTerms()" class="text-blue-600 underline">Terms &amp; Privacy</button>.</p>
             </div>
           </div>`;
       } else if (state.view === 'signin') {
@@ -168,67 +242,89 @@
                 <input id="su-avatar" type="file" accept="image/*" class="w-full border rounded-xl p-2 mb-3 text-sm" />
                 <textarea id="su-bio" placeholder="Write your bio..." class="w-full border rounded-xl px-4 py-3 mb-4 outline-none" rows="3"></textarea>
                 <div id="su-err" class="text-red-600 text-sm mb-3 hidden"></div>
-                <button onclick="doSignup()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold">Finish & Create Account</button>
+                <button onclick="doSignup()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold">Finish &amp; Create Account</button>
               </div>
             </div>`;
         }
       } else if (state.view === 'inbox') {
+        const archCount = state.threads.filter(t => state.archivedIds.includes(t.id)).length;
         app.innerHTML = `
           <div class="w-full h-full flex flex-col bg-white">
             ${state.announcement ? `<div class="bg-blue-600 text-white text-xs px-4 py-2 text-center font-medium">📢 ${esc(state.announcement)}</div>` : ''}
             ${state.user.admin_warning ? `<div class="bg-amber-500 text-white text-xs px-4 py-2 text-center font-medium">⚠️ Admin Warning: ${esc(state.user.admin_warning)}</div>` : ''}
             <header class="flex items-center justify-between px-4 py-3 border-b">
+              <img src="/assets/images/brand-logo.svg" class="h-7" alt="CloudChat" />
               <div class="flex items-center gap-2">
-                <img src="/assets/images/brand-logo.svg" class="h-7" alt="CloudChat" />
-              </div>
-              <div class="flex items-center gap-3">
-                <button onclick="promptCreateGroup()" class="text-sm px-3 py-1.5 rounded-full bg-gray-100 font-medium">+ Group</button>
-                <button onclick="promptJoinGroup()" class="text-sm px-3 py-1.5 rounded-full bg-gray-100 font-medium">Join</button>
+                <button onclick="promptCreateGroup()" class="text-xs px-3 py-1.5 rounded-full bg-gray-100 font-semibold">+ Group</button>
+                <button onclick="promptJoinGroup()" class="text-xs px-3 py-1.5 rounded-full bg-gray-100 font-semibold">Join</button>
                 <button onclick="state.view='profile';render()" class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center overflow-hidden">
                   ${state.user.avatar ? `<img src="${esc(state.user.avatar)}" class="w-full h-full object-cover" />` : esc(state.user.display_name[0].toUpperCase())}
                 </button>
               </div>
             </header>
-            <div class="p-3 border-b">
-              <input id="inbox-search" oninput="renderThreads()" placeholder="Search users or groups..." class="w-full bg-gray-100 rounded-full px-4 py-2 text-sm outline-none" />
+            <div class="p-3 border-b space-y-2.5">
+              <input id="inbox-search" oninput="renderThreads()" placeholder="Search users, ID, or messages..." class="w-full bg-gray-100 rounded-full px-4 py-2 text-sm outline-none" />
+              <div class="flex gap-2 text-xs">
+                <button onclick="state.inboxTab='all';render()" class="px-3.5 py-1.5 rounded-full font-semibold ${state.inboxTab==='all'?'bg-blue-600 text-white':'bg-gray-100 text-gray-700'}">All</button>
+                <button onclick="state.inboxTab='groups';render()" class="px-3.5 py-1.5 rounded-full font-semibold ${state.inboxTab==='groups'?'bg-blue-600 text-white':'bg-gray-100 text-gray-700'}">Groups</button>
+                <button onclick="state.inboxTab='archived';render()" class="px-3.5 py-1.5 rounded-full font-semibold ${state.inboxTab==='archived'?'bg-blue-600 text-white':'bg-gray-100 text-gray-700'}">Archived (${archCount})</button>
+              </div>
             </div>
             <div id="threads-list" class="flex-1 overflow-y-auto divide-y"></div>
           </div>`;
         renderThreads();
       } else if (state.view === 'thread') {
         const p = state.activePeer;
+        const draft = localStorage.getItem(`cc_draft_${p.id}`) || '';
+        const wpStyle = state.user.wallpaper ? (state.user.wallpaper.startsWith('http') ? `background-image:url('${esc(state.user.wallpaper)}');background-size:cover;` : `background:${state.user.wallpaper};`) : '';
         app.innerHTML = `
           <div class="w-full h-full flex flex-col bg-white">
-            <header class="flex items-center justify-between px-3 py-2.5 border-b bg-white">
-              <div class="flex items-center gap-2.5">
-                <button onclick="state.view='inbox';state.activePeer=null;render();loadInbox()" class="text-xl px-1">←</button>
-                <div class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center overflow-hidden">
-                  ${p.avatar ? `<img src="${esc(p.avatar)}" class="w-full h-full object-cover" />` : esc((p.name||'U')[0].toUpperCase())}
+            ${state.multiSelect ? `
+              <header class="flex items-center justify-between px-4 py-3 border-b bg-blue-50">
+                <button onclick="state.multiSelect=false;state.selectedIds.clear();render()" class="text-sm font-semibold text-gray-700">✕ Cancel (${state.selectedIds.size})</button>
+                <div class="flex gap-2">
+                  <button onclick="bulkForward()" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">Forward</button>
+                  <button onclick="bulkDelete()" class="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold">Delete</button>
                 </div>
-                <div>
-                  <div class="font-semibold text-sm leading-tight">${esc(p.name)}</div>
-                  <div id="peer-status" class="text-xs text-gray-500">${p.is_group ? 'Group' : (p.online ? 'Online' : 'Offline')}</div>
+              </header>
+            ` : `
+              <header class="flex items-center justify-between px-3 py-2.5 border-b bg-white">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <button onclick="state.view='inbox';state.activePeer=null;render();loadInbox()" class="text-xl px-1">←</button>
+                  <div onclick="showPeerInfo()" class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center overflow-hidden cursor-pointer shrink-0">
+                    ${p.avatar ? `<img src="${esc(p.avatar)}" class="w-full h-full object-cover" />` : esc((p.name||'U')[0].toUpperCase())}
+                  </div>
+                  <div onclick="showPeerInfo()" class="cursor-pointer min-w-0">
+                    <div class="font-semibold text-sm leading-tight truncate">${esc(p.name)}</div>
+                    <div id="peer-status" class="text-xs text-gray-500 truncate">${p.is_group ? 'Tap for Group Info' : (p.online ? 'Online' : formatLastSeen(p.last_seen))}</div>
+                  </div>
                 </div>
-              </div>
-              <div class="flex items-center gap-2">
-                ${!p.is_group ? `<button onclick="startCall('audio')" class="p-2 rounded-full hover:bg-gray-100">📞</button><button onclick="startCall('video')" class="p-2 rounded-full hover:bg-gray-100">📹</button>` : ''}
-                <button onclick="toggleDisappearing()" title="Disappearing Messages" class="p-2 rounded-full hover:bg-gray-100 text-sm">⏱️</button>
-                <button onclick="reportPeer()" title="Report" class="p-2 rounded-full hover:bg-gray-100 text-sm">🚩</button>
-              </div>
-            </header>
-            <div id="msgs-box" class="flex-1 overflow-y-auto p-3 space-y-2 bg-gray-50" style="${state.user.wallpaper ? `background-image:url('${esc(state.user.wallpaper)}');background-size:cover;` : ''}"></div>
-            <div id="reply-bar" class="hidden px-4 py-2 bg-blue-50 border-t text-xs flex justify-between items-center">
-              <span id="reply-text" class="truncate"></span>
+                <div class="flex items-center gap-1">
+                  ${!p.is_group ? `<button onclick="startCall('audio')" class="p-2 rounded-full hover:bg-gray-100">📞</button><button onclick="startCall('video')" class="p-2 rounded-full hover:bg-gray-100">📹</button>` : `<button onclick="openPollModal()" title="Create Poll" class="p-2 rounded-full hover:bg-gray-100 text-sm">📊</button>`}
+                  <button onclick="openSharedMedia()" title="Shared Media" class="p-2 rounded-full hover:bg-gray-100 text-sm">🖼️</button>
+                  <button onclick="toggleDisappearing()" title="Disappearing Messages" class="p-2 rounded-full hover:bg-gray-100 text-sm">⏱️</button>
+                  <button onclick="reportPeer()" title="Report" class="p-2 rounded-full hover:bg-gray-100 text-sm">🚩</button>
+                </div>
+              </header>
+            `}
+            <div id="msgs-box" class="flex-1 overflow-y-auto p-3 space-y-2 bg-gray-50" style="${wpStyle}"></div>
+            <div id="reply-bar" class="${state.replyTo?'':'hidden'} px-4 py-2 bg-blue-50 border-t text-xs flex justify-between items-center">
+              <span id="reply-text" class="truncate">Replying to message...</span>
               <button onclick="state.replyTo=null;document.getElementById('reply-bar').classList.add('hidden')" class="font-bold text-red-500 ml-2">✕</button>
             </div>
-            <div id="emoji-bar" class="hidden p-2 border-t bg-white flex flex-wrap gap-2">
+            <div id="emoji-bar" class="hidden p-2 border-t bg-white max-h-36 overflow-y-auto flex flex-wrap gap-2">
               ${EMOJIS.map(e => `<button onclick="insertEmoji('${e}')" class="text-xl">${e}</button>`).join('')}
             </div>
-            <footer class="p-2.5 border-t bg-white flex items-center gap-2">
+            <div id="audio-menu" class="hidden p-2 border-t bg-white flex gap-2 text-xs">
+              <label class="px-3 py-2 bg-gray-100 rounded-lg cursor-pointer font-medium">🎵 Select Audio File<input type="file" accept="audio/*" class="hidden" onchange="document.getElementById('audio-menu').classList.add('hidden');sendFile(this)" /></label>
+              <button onclick="document.getElementById('audio-menu').classList.add('hidden');toggleVoiceRecord()" class="px-3 py-2 bg-blue-50 text-blue-600 rounded-lg font-medium">🎙️ Sound Recorder</button>
+            </div>
+            <footer class="p-2.5 border-t bg-white flex items-center gap-1.5">
               <button onclick="document.getElementById('emoji-bar').classList.toggle('hidden')" class="text-xl p-1">😊</button>
               <label class="text-xl p-1 cursor-pointer">📎<input type="file" class="hidden" onchange="sendFile(this)" /></label>
-              <button id="mic-btn" onclick="toggleVoiceRecord()" class="text-xl p-1">🎤</button>
-              <input id="msg-input" oninput="sendTyping('typing')" onkeydown="if(event.key==='Enter')sendText()" placeholder="Message..." class="flex-1 bg-gray-100 rounded-full px-4 py-2 text-sm outline-none" />
+              <button id="mic-btn" onclick="toggleVoiceRecord()" title="Instant Voice Record" class="text-xl p-1">🎤</button>
+              <button onclick="document.getElementById('audio-menu').classList.toggle('hidden')" title="Audio Menu" class="text-xl p-1">🎵</button>
+              <input id="msg-input" value="${esc(draft)}" oninput="saveDraft(this.value);sendTyping('typing')" onkeydown="if(event.key==='Enter')sendText()" placeholder="Message..." class="flex-1 bg-gray-100 rounded-full px-4 py-2 text-sm outline-none" />
               <button onclick="sendText()" class="px-4 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold">Send</button>
             </footer>
           </div>`;
@@ -238,10 +334,14 @@
           <div class="w-full h-full flex flex-col bg-white overflow-y-auto">
             <header class="flex items-center justify-between px-4 py-3 border-b">
               <button onclick="state.view='inbox';render()" class="text-blue-600 font-medium">← Back</button>
-              <h1 class="font-bold">Profile & Settings</h1>
+              <h1 class="font-bold">Profile &amp; Settings</h1>
               <button onclick="doSignout()" class="text-red-600 text-sm font-semibold">Logout</button>
             </header>
             <div class="p-5 max-w-md mx-auto w-full space-y-4">
+              <div>
+                <label class="text-xs text-gray-500">Profile Photo</label>
+                <input id="pr-avatar" type="file" accept="image/*" class="w-full border rounded-xl p-2 mt-1 text-sm" />
+              </div>
               <div>
                 <label class="text-xs text-gray-500">Display Name</label>
                 <input id="pr-name" value="${esc(state.user.display_name)}" class="w-full border rounded-xl px-3 py-2 mt-1" />
@@ -257,12 +357,28 @@
                   <button type="button" onclick="toggleEye('pr-pass', this)" class="absolute right-3 top-2">👁️</button>
                 </div>
               </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="text-xs text-gray-500">Last Seen Privacy</label>
+                  <select id="pr-ls" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm">
+                    <option value="everyone" ${state.user.privacy_last_seen==='everyone'?'selected':''}>Everyone</option>
+                    <option value="nobody" ${state.user.privacy_last_seen==='nobody'?'selected':''}>Nobody</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-xs text-gray-500">Photo Privacy</label>
+                  <select id="pr-avp" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm">
+                    <option value="everyone" ${state.user.privacy_avatar==='everyone'?'selected':''}>Everyone</option>
+                    <option value="nobody" ${state.user.privacy_avatar==='nobody'?'selected':''}>Nobody</option>
+                  </select>
+                </div>
+              </div>
               <div>
-                <label class="text-xs text-gray-500">Last Seen Privacy</label>
-                <select id="pr-ls" class="w-full border rounded-xl px-3 py-2 mt-1">
-                  <option value="everyone" ${state.user.privacy_last_seen==='everyone'?'selected':''}>Everyone</option>
-                  <option value="nobody" ${state.user.privacy_last_seen==='nobody'?'selected':''}>Nobody</option>
-                </select>
+                <label class="text-xs text-gray-500 block mb-1">Custom Chat Wallpaper</label>
+                <div class="flex flex-wrap gap-2">
+                  ${WALLPAPERS.map(w => `<button type="button" onclick="document.getElementById('pr-wp').value='${w.val}'" class="px-3 py-1.5 rounded-lg border text-xs">${w.label}</button>`).join('')}
+                </div>
+                <input id="pr-wp" value="${esc(state.user.wallpaper||'')}" placeholder="Or paste image URL..." class="w-full border rounded-xl px-3 py-2 mt-2 text-xs" />
               </div>
               <button onclick="saveProfile()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold">Save Changes</button>
               <button onclick="deleteMyAccount()" class="w-full py-3 rounded-xl bg-red-50 text-red-600 font-semibold">Delete Account</button>
@@ -271,15 +387,15 @@
       }
     }
 
+    function showTerms() {
+      openModal(`<h2 class="font-bold text-lg mb-2">Terms &amp; Privacy</h2><p class="text-sm text-gray-600 mb-4">By using CloudChat, you agree to communicate respectfully and follow local laws. Messages and media are stored securely for delivery.</p><button onclick="closeModal()" class="w-full py-2 bg-blue-600 text-white rounded-xl font-semibold">Close</button>`);
+    }
+
     async function doSignin() {
       const username = document.getElementById('si-user').value;
       const password = document.getElementById('si-pass').value;
       const r = await api('/api/auth?action=signin', { username, password });
-      if (!r.ok) {
-        const el = document.getElementById('si-err');
-        el.textContent = r.error; el.classList.remove('hidden');
-        return;
-      }
+      if (!r.ok) { const el = document.getElementById('si-err'); el.textContent = r.error; el.classList.remove('hidden'); return; }
       state.user = r.user; state.view = 'inbox'; render(); loadInbox(); startPolling();
     }
 
@@ -300,15 +416,9 @@
       const bio = document.getElementById('su-bio').value;
       const fileInp = document.getElementById('su-avatar');
       let avatar_base64 = '', avatar_mime = '';
-      if (fileInp.files[0]) {
-        avatar_mime = fileInp.files[0].type;
-        avatar_base64 = await toBase64(fileInp.files[0]);
-      }
+      if (fileInp.files[0]) { avatar_mime = fileInp.files[0].type; avatar_base64 = await toBase64(fileInp.files[0]); }
       const r = await api('/api/auth?action=signup', { ...state.signupData, bio, avatar_base64, avatar_mime });
-      if (!r.ok) {
-        const el = document.getElementById('su-err');
-        el.textContent = r.error; el.classList.remove('hidden'); return;
-      }
+      if (!r.ok) { const el = document.getElementById('su-err'); el.textContent = r.error; el.classList.remove('hidden'); return; }
       state.user = r.user; state.view = 'inbox'; render(); loadInbox(); startPolling();
     }
 
@@ -322,16 +432,32 @@
       if (!r.ok) return;
       state.threads = r.threads || [];
       const totalUnread = state.threads.reduce((s, t) => s + (t.unread || 0), 0);
+      if (totalUnread > state.lastUnreadCount) playBeep(880, 0.1);
+      state.lastUnreadCount = totalUnread;
       document.title = totalUnread > 0 ? `(${totalUnread}) CloudChat` : 'CloudChat';
       if (state.view === 'inbox') renderThreads();
       handleIncomingSignals(r.signals || []);
+    }
+
+    function toggleArchive(id, e) {
+      e.stopPropagation();
+      if (state.archivedIds.includes(id)) state.archivedIds = state.archivedIds.filter(x => x !== id);
+      else state.archivedIds.push(id);
+      localStorage.setItem('cc_archived', JSON.stringify(state.archivedIds));
+      render();
     }
 
     function renderThreads() {
       const box = document.getElementById('threads-list');
       if (!box) return;
       const q = (document.getElementById('inbox-search')?.value || '').toLowerCase();
-      const list = state.threads.filter(t => t.name.toLowerCase().includes(q));
+      const list = state.threads.filter(t => {
+        const isArch = state.archivedIds.includes(t.id);
+        if (state.inboxTab === 'archived' && !isArch) return false;
+        if (state.inboxTab !== 'archived' && isArch) return false;
+        if (state.inboxTab === 'groups' && !t.is_group) return false;
+        return t.name.toLowerCase().includes(q) || (t.last_msg || '').toLowerCase().includes(q);
+      });
       box.innerHTML = list.map(t => `
         <div onclick='openThread(${JSON.stringify(t).replace(/'/g,"&#39;")})' class="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 cursor-pointer">
           <div class="relative w-12 h-12 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center overflow-hidden shrink-0">
@@ -341,16 +467,24 @@
           <div class="flex-1 min-w-0">
             <div class="flex justify-between items-center">
               <span class="font-semibold truncate">${esc(t.name)}</span>
-              ${t.unread > 0 ? `<span class="bg-blue-600 text-white text-xs px-2 py-0.5 rounded-full">${t.unread}</span>` : ''}
+              <span class="text-[11px] text-gray-400">${t.last_time ? new Date(t.last_time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) : ''}</span>
             </div>
-            <div class="text-sm text-gray-500 truncate">${esc(t.last_msg)}</div>
+            <div class="flex justify-between items-center mt-0.5">
+              <span class="text-sm text-gray-500 truncate">${esc(t.last_msg)}</span>
+              <div class="flex items-center gap-1.5 shrink-0 ml-2">
+                ${t.unread > 0 ? `<span class="bg-blue-600 text-white text-xs px-2 py-0.5 rounded-full">${t.unread}</span>` : ''}
+                <button onclick="toggleArchive('${t.id}', event)" title="Archive/Unarchive" class="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">📥</button>
+              </div>
+            </div>
           </div>
-        </div>`).join('') || '<div class="p-8 text-center text-gray-400">No conversations yet</div>';
+        </div>`).join('') || '<div class="p-8 text-center text-gray-400">No conversations</div>';
     }
 
     function openThread(peer) {
       state.activePeer = peer;
       state.view = 'thread';
+      state.multiSelect = false;
+      state.selectedIds.clear();
       render();
       loadThread();
     }
@@ -364,51 +498,223 @@
       if (stEl) {
         if (r.typing === 'recording') stEl.textContent = 'recording voice...';
         else if (r.typing === 'typing') stEl.textContent = 'typing...';
-        else stEl.textContent = state.activePeer.is_group ? 'Group' : (r.peer?.online ? 'Online' : 'Offline');
+        else stEl.textContent = state.activePeer.is_group ? 'Tap for Group Info' : (r.peer?.online ? 'Online' : formatLastSeen(r.peer?.last_seen));
       }
       renderMessages();
       handleIncomingSignals(r.call_signals || []);
     }
 
+    function formatDateLabel(ts) {
+      const d = new Date(ts);
+      const today = new Date();
+      if (d.toDateString() === today.toDateString()) return 'Today';
+      const yest = new Date(Date.now() - 86400000);
+      if (d.toDateString() === yest.toDateString()) return 'Yesterday';
+      return d.toLocaleDateString();
+    }
+
     function renderMessages() {
       const box = document.getElementById('msgs-box');
       if (!box) return;
-      box.innerHTML = state.messages.map(m => {
+      let lastDate = '';
+      let html = '';
+      state.messages.forEach(m => {
+        const dLabel = formatDateLabel(m.created_at);
+        if (dLabel !== lastDate) {
+          lastDate = dLabel;
+          html += `<div class="text-center my-2"><span class="px-3 py-1 rounded-full bg-gray-200/80 text-gray-600 text-[11px] font-medium">${dLabel}</span></div>`;
+        }
         const mine = m.sender_id === state.user.id;
+        let replyHtml = '';
+        if (m.reply_to) {
+          const orig = state.messages.find(x => x.id === m.reply_to);
+          replyHtml = `<div class="text-[11px] px-2 py-1 mb-1 rounded bg-black/10 border-l-2 border-blue-400 truncate">${esc(orig ? (orig.content || orig.type) : 'Message')}</div>`;
+        }
         let bodyHtml = '';
         if (m.type === 'image') bodyHtml = `<img src="${esc(m.media_url)}" onclick="openLightbox('${esc(m.media_url)}')" class="max-w-[220px] rounded-lg cursor-pointer" />`;
         else if (m.type === 'audio') bodyHtml = `<audio controls src="${esc(m.media_url)}" class="max-w-[220px]"></audio>`;
         else if (m.type === 'video') bodyHtml = `<video controls src="${esc(m.media_url)}" class="max-w-[220px] rounded-lg"></video>`;
         else if (m.type === 'file') bodyHtml = `<a href="${esc(m.media_url)}" target="_blank" class="underline text-sm">📄 Download File</a>`;
-        else if (m.type === 'call_log') bodyHtml = `<div class="text-xs font-medium">📞 ${esc(m.content)}</div>`;
-        else bodyHtml = `<div class="text-sm whitespace-pre-wrap">${linkify(m.content)}</div>`;
+        else if (m.type === 'call_log') {
+          const ct = m.content.toLowerCase().includes('video') ? 'video' : 'audio';
+          bodyHtml = `<div class="text-xs font-medium">📞 ${esc(m.content)}<br><button onclick="startCall('${ct}')" class="mt-1 underline font-semibold">Call Back</button></div>`;
+        } else if (m.type === 'poll' && m.poll_data) {
+          const totalVotes = m.poll_data.options.reduce((s, o) => s + (o.votes?.length || 0), 0);
+          bodyHtml = `<div class="min-w-[200px]"><div class="font-semibold text-sm mb-2">📊 ${esc(m.poll_data.question)}</div>${m.poll_data.options.map((opt, idx) => {
+            const cnt = opt.votes?.length || 0;
+            const pct = totalVotes ? Math.round((cnt / totalVotes) * 100) : 0;
+            return `<button onclick="votePoll('${m.id}',${idx})" class="w-full text-left text-xs p-1.5 mb-1 rounded bg-black/10 flex justify-between"><span>${esc(opt.text)}</span><span>${pct}% (${cnt})</span></button>`;
+          }).join('')}</div>`;
+        } else {
+          bodyHtml = `<div class="text-sm whitespace-pre-wrap">${linkify(m.content)}</div>`;
+        }
 
-        return `
-          <div class="flex ${mine ? 'justify-end' : 'justify-start'}">
-            <div class="max-w-[78%] px-3.5 py-2 rounded-2xl ${mine ? 'bg-blue-600 text-white' : 'bg-white border text-gray-900'} shadow-sm">
-              ${bodyHtml}
-              <div class="text-[10px] opacity-70 mt-1 text-right">${new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</div>
+        const reacts = Object.entries(m.reactions || {});
+        const reactHtml = reacts.length ? `<div onclick="showReactionDetails('${m.id}')" class="mt-1 inline-flex gap-1 px-1.5 py-0.5 rounded-full bg-white text-gray-800 text-xs shadow border cursor-pointer">${[...new Set(reacts.map(r=>r[1]))].join('')} ${reacts.length}</div>` : '';
+        const checked = state.selectedIds.has(m.id);
+
+        html += `
+          <div class="flex items-end gap-2 ${mine ? 'justify-end' : 'justify-start'}"
+               ontouchstart="this._sx=event.touches[0].clientX"
+               ontouchend="if(event.changedTouches[0].clientX - this._sx > 60) setReply('${m.id}')">
+            ${state.multiSelect ? `<input type="checkbox" ${checked?'checked':''} onchange="toggleSelect('${m.id}')" class="mb-2" />` : ''}
+            <div class="max-w-[78%] group relative">
+              <div class="px-3.5 py-2 rounded-2xl ${mine ? 'bg-blue-600 text-white' : 'bg-white border text-gray-900'} shadow-sm">
+                ${replyHtml}${bodyHtml}
+                <div class="flex items-center justify-end gap-1.5 mt-1 text-[10px] opacity-75">
+                  <span>${new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</span>
+                  ${mine ? `<span>${(m.seen_by||[]).length > 1 ? '✓✓' : '✓'}</span>` : ''}
+                  <button onclick="openMsgMenu('${m.id}')" class="ml-1 font-bold">⋮</button>
+                </div>
+              </div>
+              ${reactHtml}
             </div>
           </div>`;
-      }).join('');
+      });
+      box.innerHTML = html;
       box.scrollTop = box.scrollHeight;
+    }
+
+    function setReply(id) {
+      state.replyTo = id;
+      const m = state.messages.find(x => x.id === id);
+      document.getElementById('reply-text').textContent = `Replying to: ${(m?.content || m?.type || '').slice(0, 40)}`;
+      document.getElementById('reply-bar').classList.remove('hidden');
+    }
+
+    function openMsgMenu(id) {
+      const m = state.messages.find(x => x.id === id);
+      if (!m) return;
+      const mine = m.sender_id === state.user.id;
+      openModal(`
+        <div class="space-y-2">
+          <div class="flex justify-around py-2 border-b text-2xl">
+            ${['❤️','😂','😮','😢','😡','👍'].map(e => `<button onclick="reactMsg('${id}','${e}');closeModal()">${e}</button>`).join('')}
+          </div>
+          <button onclick="setReply('${id}');closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">↩️ Reply</button>
+          ${m.content ? `<button onclick="navigator.clipboard.writeText(${JSON.stringify(m.content)});closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">📋 Copy Text</button>` : ''}
+          <button onclick="state.multiSelect=true;state.selectedIds.add('${id}');closeModal();render()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">☑️ Select Multiple</button>
+          <button onclick="showSeenBy('${id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">👁️ Seen By (${(m.seen_by||[]).length})</button>
+          <button onclick="deleteMsg('${id}',false);closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-red-50 text-red-600 text-sm">🗑️ Delete for Me</button>
+          ${mine ? `<button onclick="deleteMsg('${id}',true);closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-red-50 text-red-600 text-sm">🗑️ Delete for Everyone</button>` : ''}
+        </div>`);
+    }
+
+    function showReactionDetails(id) {
+      const m = state.messages.find(x => x.id === id);
+      const list = Object.entries(m?.reactions || {});
+      openModal(`<h3 class="font-bold mb-3">Reactions</h3>${list.map(([u, e]) => `<div class="py-1.5 border-b flex justify-between text-sm"><span>${esc(u)}</span><span>${e}</span></div>`).join('')}<button onclick="closeModal()" class="mt-3 w-full py-2 bg-gray-100 rounded-xl text-sm">Close</button>`);
+    }
+
+    function showSeenBy(id) {
+      const m = state.messages.find(x => x.id === id);
+      openModal(`<h3 class="font-bold mb-3">Seen By</h3>${(m?.seen_by||[]).map(u => `<div class="py-1.5 border-b text-sm">${esc(u === state.user.id ? 'You' : u)}</div>`).join('')}<button onclick="closeModal()" class="mt-3 w-full py-2 bg-gray-100 rounded-xl text-sm">Close</button>`);
+    }
+
+    function toggleSelect(id) {
+      if (state.selectedIds.has(id)) state.selectedIds.delete(id);
+      else state.selectedIds.add(id);
+      render();
+    }
+
+    async function bulkDelete() {
+      await api('/api/chat?action=delete_msgs', { ids: [...state.selectedIds], for_everyone: false });
+      state.multiSelect = false; state.selectedIds.clear(); render(); loadThread();
+    }
+
+    function bulkForward() {
+      openModal(`<h3 class="font-bold mb-3">Forward to...</h3><div class="space-y-2 max-h-60 overflow-y-auto">${state.threads.map(t => `<button onclick="doForward('${t.id}',${t.is_group})" class="w-full text-left p-2.5 rounded-xl border hover:bg-gray-50 text-sm font-medium">${esc(t.name)}</button>`).join('')}</div>`);
+    }
+
+    async function doForward(peerId, isGroup) {
+      for (const id of state.selectedIds) {
+        const m = state.messages.find(x => x.id === id);
+        if (m) await api('/api/chat?action=send', { peer_id: peerId, is_group: isGroup, type: m.type, content: m.content, media_url: m.media_url });
+      }
+      state.multiSelect = false; state.selectedIds.clear(); closeModal(); render();
+    }
+
+    async function reactMsg(message_id, emoji) { await api('/api/chat?action=react', { message_id, emoji }); loadThread(); }
+    async function deleteMsg(id, for_everyone) { await api('/api/chat?action=delete_msgs', { ids: [id], for_everyone }); loadThread(); }
+    async function votePoll(message_id, option_index) { await api('/api/chat?action=vote_poll', { message_id, option_index }); loadThread(); }
+
+    function openPollModal() {
+      openModal(`
+        <h3 class="font-bold mb-3">Create Group Poll</h3>
+        <input id="poll-q" placeholder="Ask a question..." class="w-full border rounded-xl px-3 py-2 mb-2 text-sm" />
+        <input id="poll-o1" placeholder="Option 1" class="w-full border rounded-xl px-3 py-2 mb-2 text-sm" />
+        <input id="poll-o2" placeholder="Option 2" class="w-full border rounded-xl px-3 py-2 mb-3 text-sm" />
+        <button onclick="submitPoll()" class="w-full py-2.5 bg-blue-600 text-white rounded-xl font-semibold text-sm">Send Poll</button>`);
+    }
+
+    async function submitPoll() {
+      const q = document.getElementById('poll-q').value.trim();
+      const o1 = document.getElementById('poll-o1').value.trim();
+      const o2 = document.getElementById('poll-o2').value.trim();
+      if (!q || !o1 || !o2) return;
+      await api('/api/chat?action=send', {
+        peer_id: state.activePeer.id, is_group: true, type: 'poll',
+        poll_data: { question: q, options: [{ text: o1, votes: [] }, { text: o2, votes: [] }] }
+      });
+      closeModal(); loadThread();
+    }
+
+    function showPeerInfo() {
+      const p = state.activePeer;
+      if (p.is_group) {
+        const inviteUrl = `${location.origin}/?join=${p.invite_code}`;
+        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(inviteUrl)}`;
+        openModal(`
+          <h3 class="font-bold text-lg mb-2">${esc(p.name)}</h3>
+          <p class="text-xs text-gray-500 mb-3">Members: ${(p.members||[]).length} • Invite Code: <b>${esc(p.invite_code)}</b></p>
+          <img src="${qrUrl}" class="mx-auto border rounded-xl p-2 mb-3" />
+          <input readonly value="${esc(inviteUrl)}" class="w-full border rounded-lg px-2 py-1.5 text-xs mb-3 bg-gray-50" onclick="this.select();navigator.clipboard.writeText(this.value)" />
+          <button onclick="closeModal()" class="w-full py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold">Close</button>`);
+      } else {
+        openModal(`
+          <div class="text-center">
+            <div class="w-20 h-20 rounded-full bg-blue-600 text-white text-2xl font-bold mx-auto flex items-center justify-center overflow-hidden mb-3">
+              ${p.avatar ? `<img src="${esc(p.avatar)}" class="w-full h-full object-cover" />` : esc(p.name[0].toUpperCase())}
+            </div>
+            <h3 class="font-bold text-lg">${esc(p.name)}</h3>
+            <p class="text-xs text-gray-500 mb-2">@${esc(p.username || '')}</p>
+            <p class="text-sm text-gray-700 mb-4">${esc(p.bio || 'No bio')}</p>
+            <button onclick="closeModal()" class="w-full py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold">Close</button>
+          </div>`);
+      }
+    }
+
+    function openSharedMedia() {
+      const media = state.messages.filter(m => ['image','video'].includes(m.type));
+      const files = state.messages.filter(m => ['file','audio'].includes(m.type));
+      const links = state.messages.filter(m => m.type === 'text' && /https?:\/\//.test(m.content));
+      openModal(`
+        <h3 class="font-bold mb-3">Shared Media, Files &amp; Links</h3>
+        <div class="text-xs font-semibold text-gray-500 mb-1">Photos &amp; Videos (${media.length})</div>
+        <div class="grid grid-cols-3 gap-2 mb-3">${media.map(m => `<img src="${esc(m.media_url)}" onclick="openLightbox('${esc(m.media_url)}')" class="h-20 w-full object-cover rounded-lg cursor-pointer" />`).join('') || '<span class="text-xs text-gray-400">None</span>'}</div>
+        <div class="text-xs font-semibold text-gray-500 mb-1">Files &amp; Audio (${files.length})</div>
+        <div class="space-y-1 mb-3">${files.map(m => `<a href="${esc(m.media_url)}" target="_blank" class="block text-xs text-blue-600 underline truncate">📄 ${esc(m.media_url)}</a>`).join('') || '<span class="text-xs text-gray-400">None</span>'}</div>
+        <div class="text-xs font-semibold text-gray-500 mb-1">Links (${links.length})</div>
+        <div class="space-y-1 mb-3">${links.map(m => `<div class="text-xs text-blue-600 truncate">${esc(m.content)}</div>`).join('') || '<span class="text-xs text-gray-400">None</span>'}</div>
+        <button onclick="closeModal()" class="w-full py-2 bg-gray-100 rounded-xl text-sm font-semibold">Close</button>`);
+    }
+
+    function saveDraft(val) {
+      if (!state.activePeer) return;
+      if (val) localStorage.setItem(`cc_draft_${state.activePeer.id}`, val);
+      else localStorage.removeItem(`cc_draft_${state.activePeer.id}`);
     }
 
     async function sendText() {
       const inp = document.getElementById('msg-input');
       const content = inp.value.trim();
       if (!content || !state.activePeer) return;
-      inp.value = '';
+      inp.value = ''; saveDraft('');
       await api('/api/chat?action=send', {
-        peer_id: state.activePeer.id,
-        is_group: state.activePeer.is_group,
-        type: 'text',
-        content,
-        reply_to: state.replyTo || '',
-        disappearing_ttl: state.disappearingTtl
+        peer_id: state.activePeer.id, is_group: state.activePeer.is_group,
+        type: 'text', content, reply_to: state.replyTo || '', disappearing_ttl: state.disappearingTtl
       });
-      state.replyTo = null;
-      document.getElementById('reply-bar').classList.add('hidden');
+      state.replyTo = null; document.getElementById('reply-bar').classList.add('hidden');
       loadThread();
     }
 
@@ -422,48 +728,31 @@
       else if (file.type.startsWith('audio/')) type = 'audio';
       else if (file.type.startsWith('video/')) type = 'video';
       await api('/api/chat?action=send', {
-        peer_id: state.activePeer.id,
-        is_group: state.activePeer.is_group,
-        type,
-        media_base64: b64,
-        media_mime: file.type,
-        media_ext: ext,
-        disappearing_ttl: state.disappearingTtl
+        peer_id: state.activePeer.id, is_group: state.activePeer.is_group,
+        type, media_base64: b64, media_mime: file.type, media_ext: ext, disappearing_ttl: state.disappearingTtl
       });
-      inp.value = '';
-      loadThread();
+      inp.value = ''; loadThread();
     }
 
     let mediaRec = null, voiceChunks = [];
     async function toggleVoiceRecord() {
       const btn = document.getElementById('mic-btn');
-      if (mediaRec && mediaRec.state === 'recording') {
-        mediaRec.stop();
-        btn.textContent = '🎤';
-        return;
-      }
+      if (mediaRec && mediaRec.state === 'recording') { mediaRec.stop(); btn.textContent = '🎤'; return; }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaRec = new MediaRecorder(stream);
-        voiceChunks = [];
+        mediaRec = new MediaRecorder(stream); voiceChunks = [];
         mediaRec.ondataavailable = e => voiceChunks.push(e.data);
         mediaRec.onstop = async () => {
           stream.getTracks().forEach(t => t.stop());
           const blob = new Blob(voiceChunks, { type: 'audio/webm' });
           const b64 = await toBase64(blob);
           await api('/api/chat?action=send', {
-            peer_id: state.activePeer.id,
-            is_group: state.activePeer.is_group,
-            type: 'audio',
-            media_base64: b64,
-            media_mime: 'audio/webm',
-            media_ext: 'webm'
+            peer_id: state.activePeer.id, is_group: state.activePeer.is_group,
+            type: 'audio', media_base64: b64, media_mime: 'audio/webm', media_ext: 'webm'
           });
           loadThread();
         };
-        mediaRec.start();
-        btn.textContent = '⏹️';
-        sendTyping('recording');
+        mediaRec.start(); btn.textContent = '⏹️'; sendTyping('recording');
       } catch { alert('Microphone permission denied'); }
     }
 
@@ -475,14 +764,13 @@
       typingTimeout = setTimeout(() => api('/api/chat?action=typing', { to_id: state.activePeer.id, status_type: '' }), 3000);
     }
 
-    function insertEmoji(e) {
-      const inp = document.getElementById('msg-input');
-      if (inp) { inp.value += e; inp.focus(); }
-    }
+    function insertEmoji(e) { const inp = document.getElementById('msg-input'); if (inp) { inp.value += e; saveDraft(inp.value); inp.focus(); } }
 
     function toggleDisappearing() {
-      state.disappearingTtl = state.disappearingTtl === 0 ? 86400 : 0;
-      alert(state.disappearingTtl ? 'Disappearing messages ON (24h)' : 'Disappearing messages OFF');
+      if (state.disappearingTtl === 0) state.disappearingTtl = 86400;
+      else if (state.disappearingTtl === 86400) state.disappearingTtl = 604800;
+      else state.disappearingTtl = 0;
+      alert(state.disappearingTtl === 86400 ? 'Disappearing: 24 hours' : (state.disappearingTtl === 604800 ? 'Disappearing: 7 days' : 'Disappearing: OFF'));
     }
 
     async function reportPeer() {
@@ -503,44 +791,40 @@
       const invite_code = prompt('Enter Group Invite Code:');
       if (!invite_code) return;
       const r = await api('/api/chat?action=join_group', { invite_code });
-      if (!r.ok) alert(r.error);
-      else loadInbox();
+      if (!r.ok) alert(r.error); else loadInbox();
     }
 
     async function saveProfile() {
-      await api('/api/auth?action=update_profile', {
+      const payload = {
         display_name: document.getElementById('pr-name').value,
         bio: document.getElementById('pr-bio').value,
         password: document.getElementById('pr-pass').value,
-        privacy_last_seen: document.getElementById('pr-ls').value
-      });
-      alert('Saved!');
-      init();
+        privacy_last_seen: document.getElementById('pr-ls').value,
+        privacy_avatar: document.getElementById('pr-avp').value,
+        wallpaper: document.getElementById('pr-wp').value
+      };
+      const avInp = document.getElementById('pr-avatar');
+      if (avInp.files[0]) { payload.avatar_base64 = await toBase64(avInp.files[0]); payload.avatar_mime = avInp.files[0].type; }
+      await api('/api/auth?action=update_profile', payload);
+      alert('Saved!'); init();
     }
 
     async function deleteMyAccount() {
       if (!confirm('Delete your account permanently?')) return;
-      await api('/api/auth?action=delete_account', {});
-      init();
+      await api('/api/auth?action=delete_account', {}); init();
     }
 
     function openLightbox(url) {
       document.getElementById('lightbox-img').src = url;
-      const lb = document.getElementById('lightbox');
-      lb.classList.remove('hidden'); lb.classList.add('flex');
+      const lb = document.getElementById('lightbox'); lb.classList.remove('hidden'); lb.classList.add('flex');
     }
 
     function toBase64(file) {
-      return new Promise((res, rej) => {
-        const r = new FileReader();
-        r.onload = () => res(r.result);
-        r.onerror = rej;
-        r.readAsDataURL(file);
-      });
+      return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
     }
 
     // --- WebRTC Calling ---
-    let pc = null, localStream = null, callPeerId = null, callType = 'audio', callStart = 0, facingMode = 'user', seenSigs = new Set();
+    let pc = null, localStream = null, callPeerId = null, callType = 'audio', callStart = 0, facingMode = 'user', seenSigs = new Set(), callTimerInt = null;
     const ICE_SERVERS = [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'turn:a.relay.metered.ca:80', username: 'e8dd65b92f6dde5436e91c52', credential: 'uWdWNmkhvyqTWx1B' }
@@ -560,20 +844,22 @@
       pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
       localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
       if (callType === 'video') {
-        const lv = document.getElementById('local-video');
-        lv.srcObject = localStream; lv.classList.remove('hidden');
+        const lv = document.getElementById('local-video'); lv.srcObject = localStream; lv.classList.remove('hidden');
         document.getElementById('btn-flip').classList.remove('hidden');
       }
       pc.ontrack = e => {
-        const rv = document.getElementById('remote-video');
-        rv.srcObject = e.streams[0];
+        const rv = document.getElementById('remote-video'); rv.srcObject = e.streams[0];
         if (callType === 'video') { rv.classList.remove('hidden'); document.getElementById('audio-avatar').classList.add('hidden'); }
         document.getElementById('call-status').textContent = 'Connected';
-        if (!callStart) callStart = Date.now();
+        if (!callStart) {
+          callStart = Date.now();
+          callTimerInt = setInterval(() => {
+            const s = Math.floor((Date.now() - callStart) / 1000);
+            document.getElementById('call-timer').textContent = `${Math.floor(s/60)}:${(s%60).toString().padStart(2,'0')}`;
+          }, 1000);
+        }
       };
-      pc.onicecandidate = e => {
-        if (e.candidate) api('/api/chat?action=signal', { to_id: callPeerId, type: 'call_ice', payload: { candidate: e.candidate } });
-      };
+      pc.onicecandidate = e => { if (e.candidate) api('/api/chat?action=signal', { to_id: callPeerId, type: 'call_ice', payload: { candidate: e.candidate } }); };
     }
 
     let pendingOffer = null;
@@ -585,6 +871,11 @@
           callPeerId = s.from_id; callType = s.payload.callType; pendingOffer = s.payload.offer;
           showCallUI('Incoming Call', callType === 'video' ? 'Video Call...' : 'Audio Call...');
           document.getElementById('btn-answer').classList.remove('hidden');
+          playBeep(660, 0.3);
+          if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification('CloudChat Incoming Call', { body: `Incoming ${callType} call...` });
+          }
         } else if (s.type === 'call_answer' && pc) {
           await pc.setRemoteDescription(new RTCSessionDescription(s.payload.answer));
         } else if (s.type === 'call_ice' && pc) {
@@ -637,16 +928,16 @@
     function showCallUI(name, status) {
       document.getElementById('call-peer-name').textContent = name;
       document.getElementById('call-status').textContent = status;
-      const m = document.getElementById('call-modal');
-      m.classList.remove('hidden'); m.classList.add('flex');
+      document.getElementById('call-timer').textContent = '';
+      const m = document.getElementById('call-modal'); m.classList.remove('hidden'); m.classList.add('flex');
     }
 
     function cleanupCall() {
+      if (callTimerInt) clearInterval(callTimerInt);
       if (localStream) localStream.getTracks().forEach(t => t.stop());
       if (pc) pc.close();
       pc = null; localStream = null; callStart = 0;
-      const m = document.getElementById('call-modal');
-      m.classList.add('hidden'); m.classList.remove('flex');
+      const m = document.getElementById('call-modal'); m.classList.add('hidden'); m.classList.remove('flex');
     }
 
     init();
