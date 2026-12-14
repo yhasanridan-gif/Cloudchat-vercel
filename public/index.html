@@ -21,7 +21,7 @@
     <img id="lightbox-img" src="" class="max-w-full max-h-full rounded-lg" />
   </div>
 
-  <!-- Generic Modal (User Profile / Group Info & QR / Shared Media / Reaction Details / Seen-by / Forward / Create Poll / Terms) -->
+  <!-- Generic Modal -->
   <div id="modal-overlay" class="fixed inset-0 z-40 bg-black/50 hidden items-center justify-center p-4" onclick="if(event.target===this)closeModal()">
     <div id="modal-body" class="bg-white w-full max-w-md rounded-2xl p-5 max-h-[85vh] overflow-y-auto shadow-xl"></div>
   </div>
@@ -36,23 +36,49 @@
     <div class="relative w-full max-w-md flex-1 my-4 flex items-center justify-center">
       <video id="remote-video" autoplay playsinline class="w-full h-full object-cover rounded-2xl bg-slate-800 hidden"></video>
       <video id="local-video" autoplay muted playsinline class="w-28 h-40 object-cover rounded-xl bg-slate-700 absolute bottom-3 right-3 border-2 border-white hidden"></video>
-      <div id="audio-avatar" class="w-28 h-28 rounded-full bg-blue-600 flex items-center justify-center text-4xl font-bold shadow-lg">📞</div>
+      <div id="audio-avatar" class="w-28 h-28 rounded-full bg-blue-600 flex items-center justify-center shadow-lg">
+        <svg class="w-12 h-12 text-white" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z"/></svg>
+      </div>
     </div>
     <div class="flex items-center gap-4 mb-6">
-      <button id="btn-answer" onclick="answerCall()" class="hidden px-6 py-3 rounded-full bg-green-500 font-semibold shadow">Accept</button>
-      <button id="btn-flip" onclick="flipCamera()" class="hidden px-4 py-3 rounded-full bg-slate-700 font-semibold">🔄 Flip</button>
-      <button id="btn-mute" onclick="toggleMute()" class="px-4 py-3 rounded-full bg-slate-700 font-semibold">🎙️ Mute</button>
-      <button onclick="endCall()" class="px-6 py-3 rounded-full bg-red-600 font-semibold shadow">End</button>
+      <button id="btn-answer" onclick="answerCall()" class="hidden px-6 py-3 rounded-full bg-green-500 font-semibold shadow flex items-center gap-2">Accept</button>
+      <button id="btn-flip" onclick="flipCamera()" class="hidden p-3.5 rounded-full bg-slate-700 hover:bg-slate-600" title="Switch Camera">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+      </button>
+      <button id="btn-mute" onclick="toggleMute()" class="px-4 py-3 rounded-full bg-slate-700 hover:bg-slate-600 font-medium text-sm flex items-center gap-1.5">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
+        <span>Mute</span>
+      </button>
+      <button onclick="endCall()" class="px-6 py-3 rounded-full bg-red-600 hover:bg-red-700 font-semibold shadow">End</button>
     </div>
   </div>
 
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
+    // Crisp Professional SVG Icons
+    const ICO = {
+      back: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/></svg>`,
+      phone: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z"/></svg>`,
+      video: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z"/></svg>`,
+      media: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"/></svg>`,
+      dots: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 12.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 18.75a.75.75 0 110-1.5.75.75 0 010 1.5z"/></svg>`,
+      smile: `<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.182 15.182a4.5 4.5 0 01-6.364 0M21 12a9 9 0 11-18 0 9 9 0 0118 0zM9.75 9.75c0 .414-.168.75-.375.75S9 10.164 9 9.75 9.168 9 9.375 9s.375.336.375.75zm-.375 0h.008v.015h-.008V9.75zm5.625 0c0 .414-.168.75-.375.75s-.375-.336-.375-.75.168-.75.375-.75.375.336.375.75zm-.375 0h.008v.015h-.008V9.75z"/></svg>`,
+      clip: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13"/></svg>`,
+      mic: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>`,
+      music: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 9l10.5-3m0 6.553v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 11-.99-3.467l2.31-.66a2.25 2.25 0 001.632-2.163zm0 0V2.25L9 5.25v10.303m0 0v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 01-.99-3.467l2.31-.66A2.25 2.25 0 009 15.553z"/></svg>`,
+      users: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z"/></svg>`,
+      eye: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>`,
+      eyeOff: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>`,
+      archive: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"/></svg>`,
+      search: `<svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>`,
+      link: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244"/></svg>`
+    };
+
     const state = {
       user: null,
-      view: 'home', // home, signin, signup, inbox, thread, profile
-      inboxTab: 'all', // all, groups, archived
+      view: 'home',
+      inboxTab: 'all',
       signupStep: 1,
       signupData: {},
       threads: [],
@@ -128,7 +154,7 @@
       const inp = document.getElementById(id);
       if (!inp) return;
       inp.type = inp.type === 'password' ? 'text' : 'password';
-      btn.textContent = inp.type === 'password' ? '👁️' : '🙈';
+      btn.innerHTML = inp.type === 'password' ? ICO.eye : ICO.eyeOff;
     }
 
     function openModal(html) {
@@ -143,19 +169,16 @@
     }
 
     async function init() {
-      if ('Notification' in window && Notification.permission === 'default') {
-        Notification.requestPermission().catch(() => {});
-      }
+      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
       const r = await api('/api/auth?action=me');
       state.maintenance = r.maintenance;
       state.announcement = r.announcement;
       if (r.maintenance) {
-        document.getElementById('app').innerHTML = `<div class="m-auto text-center p-6"><h1 class="text-2xl font-bold mb-2">🚧 Maintenance Mode</h1><p class="text-gray-600">CloudChat is currently undergoing scheduled maintenance. Please check back soon.</p></div>`;
+        document.getElementById('app').innerHTML = `<div class="m-auto text-center p-6"><h1 class="text-2xl font-bold mb-2">Maintenance Mode</h1><p class="text-gray-600">CloudChat is currently undergoing scheduled maintenance. Please check back soon.</p></div>`;
         return;
       }
       if (r.ok && r.user) {
         state.user = r.user;
-        // Handle ?join=CODE invite link
         const params = new URLSearchParams(location.search);
         const joinCode = params.get('join');
         if (joinCode) {
@@ -189,8 +212,8 @@
               <img src="/assets/images/brand-logo.svg" class="h-12 mb-4" alt="CloudChat" />
               <p class="text-gray-600 text-center mb-8">Keep in touch with friends and family in real-time</p>
               <div class="w-full space-y-3">
-                <button onclick="state.view='signup';state.signupStep=1;render()" class="w-full py-3.5 rounded-full bg-blue-600 text-white font-semibold shadow-sm">Sign up</button>
-                <button onclick="state.view='signin';render()" class="w-full py-3.5 rounded-full bg-blue-50 text-blue-600 font-semibold">Sign in</button>
+                <button onclick="state.view='signup';state.signupStep=1;render()" class="w-full py-3.5 rounded-full bg-blue-600 text-white font-semibold shadow-sm hover:bg-blue-700 transition">Sign up</button>
+                <button onclick="state.view='signin';render()" class="w-full py-3.5 rounded-full bg-blue-50 text-blue-600 font-semibold hover:bg-blue-100 transition">Sign in</button>
               </div>
             </div>
             <div class="w-full max-w-sm flex flex-col items-center mt-6">
@@ -202,15 +225,15 @@
         app.innerHTML = `
           <div class="w-full h-full flex flex-col items-center justify-center p-6 bg-white">
             <div class="w-full max-w-sm">
-              <button onclick="state.view='home';render()" class="text-sm text-blue-600 mb-4">← Back</button>
+              <button onclick="state.view='home';render()" class="text-sm text-blue-600 mb-5 flex items-center gap-1 font-medium">${ICO.back} Back</button>
               <h1 class="text-2xl font-bold mb-6">Sign in</h1>
-              <input id="si-user" placeholder="Username" class="w-full border rounded-xl px-4 py-3 mb-3 outline-none focus:border-blue-500" />
+              <input id="si-user" placeholder="Username" class="w-full border border-gray-200 rounded-xl px-4 py-3 mb-3 outline-none focus:border-blue-500" />
               <div class="relative mb-4">
-                <input id="si-pass" type="password" placeholder="Password" class="w-full border rounded-xl px-4 py-3 pr-12 outline-none focus:border-blue-500" />
-                <button type="button" onclick="toggleEye('si-pass', this)" class="absolute right-3 top-3 text-lg">👁️</button>
+                <input id="si-pass" type="password" placeholder="Password" class="w-full border border-gray-200 rounded-xl px-4 py-3 pr-12 outline-none focus:border-blue-500" />
+                <button type="button" onclick="toggleEye('si-pass', this)" class="absolute right-3.5 top-3.5 text-gray-400 hover:text-gray-600">${ICO.eye}</button>
               </div>
               <div id="si-err" class="text-red-600 text-sm mb-3 hidden"></div>
-              <button onclick="doSignin()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold">Sign in</button>
+              <button onclick="doSignin()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 transition">Sign in</button>
             </div>
           </div>`;
       } else if (state.view === 'signup') {
@@ -218,31 +241,31 @@
           app.innerHTML = `
             <div class="w-full h-full flex flex-col items-center justify-center p-6 bg-white">
               <div class="w-full max-w-sm">
-                <button onclick="state.view='home';render()" class="text-sm text-blue-600 mb-4">← Back</button>
+                <button onclick="state.view='home';render()" class="text-sm text-blue-600 mb-5 flex items-center gap-1 font-medium">${ICO.back} Back</button>
                 <h1 class="text-2xl font-bold mb-1">Create Account (Step 1/2)</h1>
                 <p class="text-sm text-gray-500 mb-5">Choose your username and display name</p>
-                <input id="su-user" value="${esc(state.signupData.username||'')}" placeholder="Username (letters, numbers, _)" class="w-full border rounded-xl px-4 py-3 mb-3 outline-none" />
-                <input id="su-name" value="${esc(state.signupData.display_name||'')}" placeholder="Display Name" class="w-full border rounded-xl px-4 py-3 mb-3 outline-none" />
+                <input id="su-user" value="${esc(state.signupData.username||'')}" placeholder="Username (letters, numbers, _)" class="w-full border border-gray-200 rounded-xl px-4 py-3 mb-3 outline-none focus:border-blue-500" />
+                <input id="su-name" value="${esc(state.signupData.display_name||'')}" placeholder="Display Name" class="w-full border border-gray-200 rounded-xl px-4 py-3 mb-3 outline-none focus:border-blue-500" />
                 <div class="relative mb-4">
-                  <input id="su-pass" type="password" value="${esc(state.signupData.password||'')}" placeholder="Password (min 4 chars)" class="w-full border rounded-xl px-4 py-3 pr-12 outline-none" />
-                  <button type="button" onclick="toggleEye('su-pass', this)" class="absolute right-3 top-3 text-lg">👁️</button>
+                  <input id="su-pass" type="password" value="${esc(state.signupData.password||'')}" placeholder="Password (min 4 chars)" class="w-full border border-gray-200 rounded-xl px-4 py-3 pr-12 outline-none focus:border-blue-500" />
+                  <button type="button" onclick="toggleEye('su-pass', this)" class="absolute right-3.5 top-3.5 text-gray-400 hover:text-gray-600">${ICO.eye}</button>
                 </div>
                 <div id="su-err" class="text-red-600 text-sm mb-3 hidden"></div>
-                <button onclick="nextSignupStep()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold">Next →</button>
+                <button onclick="nextSignupStep()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 transition">Next</button>
               </div>
             </div>`;
         } else {
           app.innerHTML = `
             <div class="w-full h-full flex flex-col items-center justify-center p-6 bg-white">
               <div class="w-full max-w-sm">
-                <button onclick="state.signupStep=1;render()" class="text-sm text-blue-600 mb-4">← Back</button>
+                <button onclick="state.signupStep=1;render()" class="text-sm text-blue-600 mb-5 flex items-center gap-1 font-medium">${ICO.back} Back</button>
                 <h1 class="text-2xl font-bold mb-1">Profile Setup (Step 2/2)</h1>
                 <p class="text-sm text-gray-500 mb-5">Upload a profile photo and add a short bio</p>
                 <label class="block text-sm font-medium mb-1">Profile Photo (Optional)</label>
-                <input id="su-avatar" type="file" accept="image/*" class="w-full border rounded-xl p-2 mb-3 text-sm" />
-                <textarea id="su-bio" placeholder="Write your bio..." class="w-full border rounded-xl px-4 py-3 mb-4 outline-none" rows="3"></textarea>
+                <input id="su-avatar" type="file" accept="image/*" class="w-full border border-gray-200 rounded-xl p-2 mb-3 text-sm" />
+                <textarea id="su-bio" placeholder="Write your bio..." class="w-full border border-gray-200 rounded-xl px-4 py-3 mb-4 outline-none focus:border-blue-500" rows="3"></textarea>
                 <div id="su-err" class="text-red-600 text-sm mb-3 hidden"></div>
-                <button onclick="doSignup()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold">Finish &amp; Create Account</button>
+                <button onclick="doSignup()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700 transition">Finish &amp; Create Account</button>
               </div>
             </div>`;
         }
@@ -250,27 +273,30 @@
         const archCount = state.threads.filter(t => state.archivedIds.includes(t.id)).length;
         app.innerHTML = `
           <div class="w-full h-full flex flex-col bg-white">
-            ${state.announcement ? `<div class="bg-blue-600 text-white text-xs px-4 py-2 text-center font-medium">📢 ${esc(state.announcement)}</div>` : ''}
-            ${state.user.admin_warning ? `<div class="bg-amber-500 text-white text-xs px-4 py-2 text-center font-medium">⚠️ Admin Warning: ${esc(state.user.admin_warning)}</div>` : ''}
-            <header class="flex items-center justify-between px-4 py-3 border-b">
+            ${state.announcement ? `<div class="bg-blue-600 text-white text-xs px-4 py-2 text-center font-medium">${esc(state.announcement)}</div>` : ''}
+            ${state.user.admin_warning ? `<div class="bg-amber-500 text-white text-xs px-4 py-2 text-center font-medium">Admin Warning: ${esc(state.user.admin_warning)}</div>` : ''}
+            <header class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
               <img src="/assets/images/brand-logo.svg" class="h-7" alt="CloudChat" />
-              <div class="flex items-center gap-2">
-                <button onclick="promptCreateGroup()" class="text-xs px-3 py-1.5 rounded-full bg-gray-100 font-semibold">+ Group</button>
-                <button onclick="promptJoinGroup()" class="text-xs px-3 py-1.5 rounded-full bg-gray-100 font-semibold">Join</button>
-                <button onclick="state.view='profile';render()" class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center overflow-hidden">
+              <div class="flex items-center gap-2.5">
+                <button onclick="promptCreateGroup()" title="New Group" class="p-2 rounded-full text-blue-600 hover:bg-blue-50 transition">${ICO.users}</button>
+                <button onclick="promptJoinGroup()" title="Join Group by Invite" class="p-2 rounded-full text-gray-600 hover:bg-gray-100 transition">${ICO.link}</button>
+                <button onclick="state.view='profile';render()" class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center overflow-hidden shadow-sm">
                   ${state.user.avatar ? `<img src="${esc(state.user.avatar)}" class="w-full h-full object-cover" />` : esc(state.user.display_name[0].toUpperCase())}
                 </button>
               </div>
             </header>
-            <div class="p-3 border-b space-y-2.5">
-              <input id="inbox-search" oninput="renderThreads()" placeholder="Search users, ID, or messages..." class="w-full bg-gray-100 rounded-full px-4 py-2 text-sm outline-none" />
+            <div class="p-3 border-b border-gray-100 space-y-2.5">
+              <div class="relative">
+                <span class="absolute left-3.5 top-2.5">${ICO.search}</span>
+                <input id="inbox-search" oninput="renderThreads()" placeholder="Search users, ID, or messages..." class="w-full bg-gray-100 rounded-full pl-10 pr-4 py-2 text-sm outline-none" />
+              </div>
               <div class="flex gap-2 text-xs">
                 <button onclick="state.inboxTab='all';render()" class="px-3.5 py-1.5 rounded-full font-semibold ${state.inboxTab==='all'?'bg-blue-600 text-white':'bg-gray-100 text-gray-700'}">All</button>
                 <button onclick="state.inboxTab='groups';render()" class="px-3.5 py-1.5 rounded-full font-semibold ${state.inboxTab==='groups'?'bg-blue-600 text-white':'bg-gray-100 text-gray-700'}">Groups</button>
                 <button onclick="state.inboxTab='archived';render()" class="px-3.5 py-1.5 rounded-full font-semibold ${state.inboxTab==='archived'?'bg-blue-600 text-white':'bg-gray-100 text-gray-700'}">Archived (${archCount})</button>
               </div>
             </div>
-            <div id="threads-list" class="flex-1 overflow-y-auto divide-y"></div>
+            <div id="threads-list" class="flex-1 overflow-y-auto divide-y divide-gray-100"></div>
           </div>`;
         renderThreads();
       } else if (state.view === 'thread') {
@@ -281,93 +307,92 @@
           <div class="w-full h-full flex flex-col bg-white">
             ${state.multiSelect ? `
               <header class="flex items-center justify-between px-4 py-3 border-b bg-blue-50">
-                <button onclick="state.multiSelect=false;state.selectedIds.clear();render()" class="text-sm font-semibold text-gray-700">✕ Cancel (${state.selectedIds.size})</button>
+                <button onclick="state.multiSelect=false;state.selectedIds.clear();render()" class="text-sm font-semibold text-gray-700">Cancel (${state.selectedIds.size})</button>
                 <div class="flex gap-2">
                   <button onclick="bulkForward()" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">Forward</button>
                   <button onclick="bulkDelete()" class="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold">Delete</button>
                 </div>
               </header>
             ` : `
-              <header class="flex items-center justify-between px-3 py-2.5 border-b bg-white">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <button onclick="state.view='inbox';state.activePeer=null;render();loadInbox()" class="text-xl px-1">←</button>
+              <header class="flex items-center justify-between px-2.5 py-2.5 border-b border-gray-100 bg-white">
+                <div class="flex items-center gap-2 min-w-0">
+                  <button onclick="state.view='inbox';state.activePeer=null;render();loadInbox()" class="p-1.5 text-blue-600 hover:bg-blue-50 rounded-full">${ICO.back}</button>
                   <div onclick="showPeerInfo()" class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center overflow-hidden cursor-pointer shrink-0">
                     ${p.avatar ? `<img src="${esc(p.avatar)}" class="w-full h-full object-cover" />` : esc((p.name||'U')[0].toUpperCase())}
                   </div>
-                  <div onclick="showPeerInfo()" class="cursor-pointer min-w-0">
-                    <div class="font-semibold text-sm leading-tight truncate">${esc(p.name)}</div>
+                  <div onclick="showPeerInfo()" class="cursor-pointer min-w-0 ml-0.5">
+                    <div class="font-semibold text-sm leading-tight truncate text-gray-900">${esc(p.name)}</div>
                     <div id="peer-status" class="text-xs text-gray-500 truncate">${p.is_group ? 'Tap for Group Info' : (p.online ? 'Online' : formatLastSeen(p.last_seen))}</div>
                   </div>
                 </div>
                 <div class="flex items-center gap-1">
-                  ${!p.is_group ? `<button onclick="startCall('audio')" class="p-2 rounded-full hover:bg-gray-100">📞</button><button onclick="startCall('video')" class="p-2 rounded-full hover:bg-gray-100">📹</button>` : `<button onclick="openPollModal()" title="Create Poll" class="p-2 rounded-full hover:bg-gray-100 text-sm">📊</button>`}
-                  <button onclick="openSharedMedia()" title="Shared Media" class="p-2 rounded-full hover:bg-gray-100 text-sm">🖼️</button>
-                  <button onclick="toggleDisappearing()" title="Disappearing Messages" class="p-2 rounded-full hover:bg-gray-100 text-sm">⏱️</button>
-                  <button onclick="reportPeer()" title="Report" class="p-2 rounded-full hover:bg-gray-100 text-sm">🚩</button>
+                  ${!p.is_group ? `<button onclick="startCall('audio')" title="Audio Call" class="p-2 rounded-full text-blue-600 hover:bg-blue-50">${ICO.phone}</button><button onclick="startCall('video')" title="Video Call" class="p-2 rounded-full text-blue-600 hover:bg-blue-50">${ICO.video}</button>` : ''}
+                  <button onclick="openSharedMedia()" title="Shared Media" class="p-2 rounded-full text-gray-600 hover:bg-gray-100">${ICO.media}</button>
+                  <button onclick="openThreadOptions()" title="More Options" class="p-2 rounded-full text-gray-600 hover:bg-gray-100">${ICO.dots}</button>
                 </div>
               </header>
             `}
-            <div id="msgs-box" class="flex-1 overflow-y-auto p-3 space-y-2 bg-gray-50" style="${wpStyle}"></div>
+            <div id="msgs-box" class="flex-1 overflow-y-auto p-3 space-y-2 bg-slate-50" style="${wpStyle}"></div>
             <div id="reply-bar" class="${state.replyTo?'':'hidden'} px-4 py-2 bg-blue-50 border-t text-xs flex justify-between items-center">
-              <span id="reply-text" class="truncate">Replying to message...</span>
+              <span id="reply-text" class="truncate text-blue-800">Replying to message...</span>
               <button onclick="state.replyTo=null;document.getElementById('reply-bar').classList.add('hidden')" class="font-bold text-red-500 ml-2">✕</button>
             </div>
             <div id="emoji-bar" class="hidden p-2 border-t bg-white max-h-36 overflow-y-auto flex flex-wrap gap-2">
               ${EMOJIS.map(e => `<button onclick="insertEmoji('${e}')" class="text-xl">${e}</button>`).join('')}
             </div>
-            <div id="audio-menu" class="hidden p-2 border-t bg-white flex gap-2 text-xs">
-              <label class="px-3 py-2 bg-gray-100 rounded-lg cursor-pointer font-medium">🎵 Select Audio File<input type="file" accept="audio/*" class="hidden" onchange="document.getElementById('audio-menu').classList.add('hidden');sendFile(this)" /></label>
-              <button onclick="document.getElementById('audio-menu').classList.add('hidden');toggleVoiceRecord()" class="px-3 py-2 bg-blue-50 text-blue-600 rounded-lg font-medium">🎙️ Sound Recorder</button>
+            <div id="audio-menu" class="hidden p-2.5 border-t bg-white flex gap-2 text-xs">
+              <label class="px-3.5 py-2 bg-gray-100 rounded-xl cursor-pointer font-medium text-gray-700 hover:bg-gray-200">Select Audio File<input type="file" accept="audio/*" class="hidden" onchange="document.getElementById('audio-menu').classList.add('hidden');sendFile(this)" /></label>
+              <button onclick="document.getElementById('audio-menu').classList.add('hidden');toggleVoiceRecord()" class="px-3.5 py-2 bg-blue-50 text-blue-600 rounded-xl font-medium hover:bg-blue-100">Sound Recorder</button>
             </div>
-            <footer class="p-2.5 border-t bg-white flex items-center gap-1.5">
-              <button onclick="document.getElementById('emoji-bar').classList.toggle('hidden')" class="text-xl p-1">😊</button>
-              <label class="text-xl p-1 cursor-pointer">📎<input type="file" class="hidden" onchange="sendFile(this)" /></label>
-              <button id="mic-btn" onclick="toggleVoiceRecord()" title="Instant Voice Record" class="text-xl p-1">🎤</button>
-              <button onclick="document.getElementById('audio-menu').classList.toggle('hidden')" title="Audio Menu" class="text-xl p-1">🎵</button>
-              <input id="msg-input" value="${esc(draft)}" oninput="saveDraft(this.value);sendTyping('typing')" onkeydown="if(event.key==='Enter')sendText()" placeholder="Message..." class="flex-1 bg-gray-100 rounded-full px-4 py-2 text-sm outline-none" />
-              <button onclick="sendText()" class="px-4 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold">Send</button>
+            <footer class="px-2.5 py-2 border-t border-gray-100 bg-white flex items-center gap-1.5">
+              <button onclick="document.getElementById('emoji-bar').classList.toggle('hidden')" class="p-1.5 text-amber-500 hover:bg-gray-100 rounded-full">${ICO.smile}</button>
+              <label class="p-1.5 text-gray-500 hover:bg-gray-100 rounded-full cursor-pointer">${ICO.clip}<input type="file" class="hidden" onchange="sendFile(this)" /></label>
+              <button id="mic-btn" onclick="toggleVoiceRecord()" title="Instant Voice Record" class="p-1.5 text-gray-600 hover:bg-gray-100 rounded-full">${ICO.mic}</button>
+              <button onclick="document.getElementById('audio-menu').classList.toggle('hidden')" title="Audio Options" class="p-1.5 text-blue-600 hover:bg-blue-50 rounded-full">${ICO.music}</button>
+              <input id="msg-input" value="${esc(draft)}" oninput="saveDraft(this.value);sendTyping('typing')" onkeydown="if(event.key==='Enter')sendText()" placeholder="Message... (@ to mention)" class="flex-1 bg-gray-100 rounded-full px-4 py-2 text-sm outline-none" />
+              <button onclick="sendText()" class="px-4 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition">Send</button>
             </footer>
           </div>`;
         renderMessages();
       } else if (state.view === 'profile') {
         app.innerHTML = `
           <div class="w-full h-full flex flex-col bg-white overflow-y-auto">
-            <header class="flex items-center justify-between px-4 py-3 border-b">
-              <button onclick="state.view='inbox';render()" class="text-blue-600 font-medium">← Back</button>
+            <header class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+              <button onclick="state.view='inbox';render()" class="text-blue-600 font-medium flex items-center gap-1">${ICO.back} Back</button>
               <h1 class="font-bold">Profile &amp; Settings</h1>
               <button onclick="doSignout()" class="text-red-600 text-sm font-semibold">Logout</button>
             </header>
             <div class="p-5 max-w-md mx-auto w-full space-y-4">
               <div>
                 <label class="text-xs text-gray-500">Profile Photo</label>
-                <input id="pr-avatar" type="file" accept="image/*" class="w-full border rounded-xl p-2 mt-1 text-sm" />
+                <input id="pr-avatar" type="file" accept="image/*" class="w-full border border-gray-200 rounded-xl p-2 mt-1 text-sm" />
               </div>
               <div>
                 <label class="text-xs text-gray-500">Display Name</label>
-                <input id="pr-name" value="${esc(state.user.display_name)}" class="w-full border rounded-xl px-3 py-2 mt-1" />
+                <input id="pr-name" value="${esc(state.user.display_name)}" class="w-full border border-gray-200 rounded-xl px-3 py-2 mt-1" />
               </div>
               <div>
                 <label class="text-xs text-gray-500">Bio</label>
-                <textarea id="pr-bio" class="w-full border rounded-xl px-3 py-2 mt-1">${esc(state.user.bio||'')}</textarea>
+                <textarea id="pr-bio" class="w-full border border-gray-200 rounded-xl px-3 py-2 mt-1">${esc(state.user.bio||'')}</textarea>
               </div>
               <div>
                 <label class="text-xs text-gray-500">New Password (leave blank to keep)</label>
                 <div class="relative mt-1">
-                  <input id="pr-pass" type="password" class="w-full border rounded-xl px-3 py-2 pr-10" />
-                  <button type="button" onclick="toggleEye('pr-pass', this)" class="absolute right-3 top-2">👁️</button>
+                  <input id="pr-pass" type="password" class="w-full border border-gray-200 rounded-xl px-3 py-2 pr-10" />
+                  <button type="button" onclick="toggleEye('pr-pass', this)" class="absolute right-3 top-2.5 text-gray-400">${ICO.eye}</button>
                 </div>
               </div>
               <div class="grid grid-cols-2 gap-3">
                 <div>
                   <label class="text-xs text-gray-500">Last Seen Privacy</label>
-                  <select id="pr-ls" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm">
+                  <select id="pr-ls" class="w-full border border-gray-200 rounded-xl px-3 py-2 mt-1 text-sm">
                     <option value="everyone" ${state.user.privacy_last_seen==='everyone'?'selected':''}>Everyone</option>
                     <option value="nobody" ${state.user.privacy_last_seen==='nobody'?'selected':''}>Nobody</option>
                   </select>
                 </div>
                 <div>
                   <label class="text-xs text-gray-500">Photo Privacy</label>
-                  <select id="pr-avp" class="w-full border rounded-xl px-3 py-2 mt-1 text-sm">
+                  <select id="pr-avp" class="w-full border border-gray-200 rounded-xl px-3 py-2 mt-1 text-sm">
                     <option value="everyone" ${state.user.privacy_avatar==='everyone'?'selected':''}>Everyone</option>
                     <option value="nobody" ${state.user.privacy_avatar==='nobody'?'selected':''}>Nobody</option>
                   </select>
@@ -378,13 +403,24 @@
                 <div class="flex flex-wrap gap-2">
                   ${WALLPAPERS.map(w => `<button type="button" onclick="document.getElementById('pr-wp').value='${w.val}'" class="px-3 py-1.5 rounded-lg border text-xs">${w.label}</button>`).join('')}
                 </div>
-                <input id="pr-wp" value="${esc(state.user.wallpaper||'')}" placeholder="Or paste image URL..." class="w-full border rounded-xl px-3 py-2 mt-2 text-xs" />
+                <input id="pr-wp" value="${esc(state.user.wallpaper||'')}" placeholder="Or paste image URL..." class="w-full border border-gray-200 rounded-xl px-3 py-2 mt-2 text-xs" />
               </div>
               <button onclick="saveProfile()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold">Save Changes</button>
               <button onclick="deleteMyAccount()" class="w-full py-3 rounded-xl bg-red-50 text-red-600 font-semibold">Delete Account</button>
             </div>
           </div>`;
       }
+    }
+
+    function openThreadOptions() {
+      const p = state.activePeer;
+      openModal(`
+        <h3 class="font-bold mb-3">Chat Options</h3>
+        <div class="space-y-2 text-sm">
+          ${p.is_group ? `<button onclick="closeModal();openPollModal()" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gray-100 font-medium">Create Group Poll</button>` : ''}
+          <button onclick="closeModal();toggleDisappearing()" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-gray-100 font-medium">Disappearing Messages (${state.disappearingTtl ? (state.disappearingTtl===86400?'24h':'7d') : 'OFF'})</button>
+          <button onclick="closeModal();reportPeer()" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-red-50 text-red-600 font-medium">Report User / Chat</button>
+        </div>`);
     }
 
     function showTerms() {
@@ -466,18 +502,18 @@
           </div>
           <div class="flex-1 min-w-0">
             <div class="flex justify-between items-center">
-              <span class="font-semibold truncate">${esc(t.name)}</span>
+              <span class="font-semibold truncate text-gray-900">${esc(t.name)}</span>
               <span class="text-[11px] text-gray-400">${t.last_time ? new Date(t.last_time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) : ''}</span>
             </div>
             <div class="flex justify-between items-center mt-0.5">
               <span class="text-sm text-gray-500 truncate">${esc(t.last_msg)}</span>
               <div class="flex items-center gap-1.5 shrink-0 ml-2">
                 ${t.unread > 0 ? `<span class="bg-blue-600 text-white text-xs px-2 py-0.5 rounded-full">${t.unread}</span>` : ''}
-                <button onclick="toggleArchive('${t.id}', event)" title="Archive/Unarchive" class="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">📥</button>
+                <button onclick="toggleArchive('${t.id}', event)" title="Archive/Unarchive" class="p-1.5 rounded-full hover:bg-gray-200 text-gray-400">${ICO.archive}</button>
               </div>
             </div>
           </div>
-        </div>`).join('') || '<div class="p-8 text-center text-gray-400">No conversations</div>';
+        </div>`).join('') || '<div class="p-10 text-center text-sm text-gray-400">No conversations yet</div>';
     }
 
     function openThread(peer) {
@@ -516,6 +552,10 @@
     function renderMessages() {
       const box = document.getElementById('msgs-box');
       if (!box) return;
+      if (!state.messages.length) {
+        box.innerHTML = `<div class="h-full flex items-center justify-center text-sm text-gray-400">No messages yet. Say hi! 👋</div>`;
+        return;
+      }
       let lastDate = '';
       let html = '';
       state.messages.forEach(m => {
@@ -534,13 +574,13 @@
         if (m.type === 'image') bodyHtml = `<img src="${esc(m.media_url)}" onclick="openLightbox('${esc(m.media_url)}')" class="max-w-[220px] rounded-lg cursor-pointer" />`;
         else if (m.type === 'audio') bodyHtml = `<audio controls src="${esc(m.media_url)}" class="max-w-[220px]"></audio>`;
         else if (m.type === 'video') bodyHtml = `<video controls src="${esc(m.media_url)}" class="max-w-[220px] rounded-lg"></video>`;
-        else if (m.type === 'file') bodyHtml = `<a href="${esc(m.media_url)}" target="_blank" class="underline text-sm">📄 Download File</a>`;
+        else if (m.type === 'file') bodyHtml = `<a href="${esc(m.media_url)}" target="_blank" class="underline text-sm">Download File</a>`;
         else if (m.type === 'call_log') {
           const ct = m.content.toLowerCase().includes('video') ? 'video' : 'audio';
-          bodyHtml = `<div class="text-xs font-medium">📞 ${esc(m.content)}<br><button onclick="startCall('${ct}')" class="mt-1 underline font-semibold">Call Back</button></div>`;
+          bodyHtml = `<div class="text-xs font-medium">${esc(m.content)}<br><button onclick="startCall('${ct}')" class="mt-1 underline font-semibold">Call Back</button></div>`;
         } else if (m.type === 'poll' && m.poll_data) {
           const totalVotes = m.poll_data.options.reduce((s, o) => s + (o.votes?.length || 0), 0);
-          bodyHtml = `<div class="min-w-[200px]"><div class="font-semibold text-sm mb-2">📊 ${esc(m.poll_data.question)}</div>${m.poll_data.options.map((opt, idx) => {
+          bodyHtml = `<div class="min-w-[200px]"><div class="font-semibold text-sm mb-2">${esc(m.poll_data.question)}</div>${m.poll_data.options.map((opt, idx) => {
             const cnt = opt.votes?.length || 0;
             const pct = totalVotes ? Math.round((cnt / totalVotes) * 100) : 0;
             return `<button onclick="votePoll('${m.id}',${idx})" class="w-full text-left text-xs p-1.5 mb-1 rounded bg-black/10 flex justify-between"><span>${esc(opt.text)}</span><span>${pct}% (${cnt})</span></button>`;
@@ -559,12 +599,12 @@
                ontouchend="if(event.changedTouches[0].clientX - this._sx > 60) setReply('${m.id}')">
             ${state.multiSelect ? `<input type="checkbox" ${checked?'checked':''} onchange="toggleSelect('${m.id}')" class="mb-2" />` : ''}
             <div class="max-w-[78%] group relative">
-              <div class="px-3.5 py-2 rounded-2xl ${mine ? 'bg-blue-600 text-white' : 'bg-white border text-gray-900'} shadow-sm">
+              <div class="px-3.5 py-2 rounded-2xl ${mine ? 'bg-blue-600 text-white' : 'bg-white border border-gray-100 text-gray-900'} shadow-sm">
                 ${replyHtml}${bodyHtml}
                 <div class="flex items-center justify-end gap-1.5 mt-1 text-[10px] opacity-75">
                   <span>${new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</span>
                   ${mine ? `<span>${(m.seen_by||[]).length > 1 ? '✓✓' : '✓'}</span>` : ''}
-                  <button onclick="openMsgMenu('${m.id}')" class="ml-1 font-bold">⋮</button>
+                  <button onclick="openMsgMenu('${m.id}')" class="ml-1 font-bold px-1">⋮</button>
                 </div>
               </div>
               ${reactHtml}
@@ -591,12 +631,12 @@
           <div class="flex justify-around py-2 border-b text-2xl">
             ${['❤️','😂','😮','😢','😡','👍'].map(e => `<button onclick="reactMsg('${id}','${e}');closeModal()">${e}</button>`).join('')}
           </div>
-          <button onclick="setReply('${id}');closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">↩️ Reply</button>
-          ${m.content ? `<button onclick="navigator.clipboard.writeText(${JSON.stringify(m.content)});closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">📋 Copy Text</button>` : ''}
-          <button onclick="state.multiSelect=true;state.selectedIds.add('${id}');closeModal();render()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">☑️ Select Multiple</button>
-          <button onclick="showSeenBy('${id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">👁️ Seen By (${(m.seen_by||[]).length})</button>
-          <button onclick="deleteMsg('${id}',false);closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-red-50 text-red-600 text-sm">🗑️ Delete for Me</button>
-          ${mine ? `<button onclick="deleteMsg('${id}',true);closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-red-50 text-red-600 text-sm">🗑️ Delete for Everyone</button>` : ''}
+          <button onclick="setReply('${id}');closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">Reply</button>
+          ${m.content ? `<button onclick="navigator.clipboard.writeText(${JSON.stringify(m.content)});closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">Copy Text</button>` : ''}
+          <button onclick="state.multiSelect=true;state.selectedIds.add('${id}');closeModal();render()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">Select Multiple</button>
+          <button onclick="showSeenBy('${id}')" class="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 text-sm">Seen By (${(m.seen_by||[]).length})</button>
+          <button onclick="deleteMsg('${id}',false);closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-red-50 text-red-600 text-sm">Delete for Me</button>
+          ${mine ? `<button onclick="deleteMsg('${id}',true);closeModal()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-red-50 text-red-600 text-sm">Delete for Everyone</button>` : ''}
         </div>`);
     }
 
@@ -693,7 +733,7 @@
         <div class="text-xs font-semibold text-gray-500 mb-1">Photos &amp; Videos (${media.length})</div>
         <div class="grid grid-cols-3 gap-2 mb-3">${media.map(m => `<img src="${esc(m.media_url)}" onclick="openLightbox('${esc(m.media_url)}')" class="h-20 w-full object-cover rounded-lg cursor-pointer" />`).join('') || '<span class="text-xs text-gray-400">None</span>'}</div>
         <div class="text-xs font-semibold text-gray-500 mb-1">Files &amp; Audio (${files.length})</div>
-        <div class="space-y-1 mb-3">${files.map(m => `<a href="${esc(m.media_url)}" target="_blank" class="block text-xs text-blue-600 underline truncate">📄 ${esc(m.media_url)}</a>`).join('') || '<span class="text-xs text-gray-400">None</span>'}</div>
+        <div class="space-y-1 mb-3">${files.map(m => `<a href="${esc(m.media_url)}" target="_blank" class="block text-xs text-blue-600 underline truncate">${esc(m.media_url)}</a>`).join('') || '<span class="text-xs text-gray-400">None</span>'}</div>
         <div class="text-xs font-semibold text-gray-500 mb-1">Links (${links.length})</div>
         <div class="space-y-1 mb-3">${links.map(m => `<div class="text-xs text-blue-600 truncate">${esc(m.content)}</div>`).join('') || '<span class="text-xs text-gray-400">None</span>'}</div>
         <button onclick="closeModal()" class="w-full py-2 bg-gray-100 rounded-xl text-sm font-semibold">Close</button>`);
@@ -737,7 +777,7 @@
     let mediaRec = null, voiceChunks = [];
     async function toggleVoiceRecord() {
       const btn = document.getElementById('mic-btn');
-      if (mediaRec && mediaRec.state === 'recording') { mediaRec.stop(); btn.textContent = '🎤'; return; }
+      if (mediaRec && mediaRec.state === 'recording') { mediaRec.stop(); btn.classList.remove('text-red-600','animate-pulse'); btn.classList.add('text-gray-600'); return; }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         mediaRec = new MediaRecorder(stream); voiceChunks = [];
@@ -752,7 +792,7 @@
           });
           loadThread();
         };
-        mediaRec.start(); btn.textContent = '⏹️'; sendTyping('recording');
+        mediaRec.start(); btn.classList.remove('text-gray-600'); btn.classList.add('text-red-600','animate-pulse'); sendTyping('recording');
       } catch { alert('Microphone permission denied'); }
     }
 
@@ -913,7 +953,7 @@
     function toggleMute() {
       if (!localStream) return;
       const t = localStream.getAudioTracks()[0];
-      if (t) { t.enabled = !t.enabled; document.getElementById('btn-mute').textContent = t.enabled ? '🎙️ Mute' : '🔇 Unmute'; }
+      if (t) { t.enabled = !t.enabled; document.querySelector('#btn-mute span').textContent = t.enabled ? 'Mute' : 'Unmute'; }
     }
 
     async function endCall() {
